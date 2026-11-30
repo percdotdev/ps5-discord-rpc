@@ -81,6 +81,7 @@ bool panel_status_write(char *text, size_t capacity) {
   write_text(&json, "link", link_state_name(status.link));
   write_flag(&json, "is_playing", status.is_playing);
   write_text(&json, "title_id", status.title_id);
+  write_text(&json, "psversion", status.firmware);
   write_number(&json, "now_ms", clock_unix_ms());
   write_number(&json, "running_since_ms", status.started_at_ms);
   write_card(&json, &status);

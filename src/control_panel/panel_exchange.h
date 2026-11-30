@@ -9,6 +9,7 @@ typedef struct {
   char path[128]; /* without the query string */
   char body[4096];
   size_t body_length;
+  bool is_from_console; /* sent from the console itself, not the network */
 } panel_request;
 
 /* Reads and parses a request. Returns false if it is malformed. */

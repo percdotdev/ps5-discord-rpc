@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "clock/clock.h"
+#include "console_info/firmware_version.h"
 #include "game_watch/game_watch.h"
 #include "presence_card/presence_artwork.h"
 #include "presence_card/presence_composer.h"
@@ -32,6 +33,7 @@ typedef struct {
   rich_card_guard rich_card;
   reconnect_backoff backoff;
   bool has_announced_connection;
+  char firmware[FIRMWARE_VERSION_SIZE];
 } presence_daemon;
 
 static void load_settings(presence_daemon *daemon) {
@@ -74,7 +76,7 @@ static int publish(presence_daemon *daemon, gateway_session *session) {
   bool rich = rich_card_guard_allows(&daemon->rich_card);
 
   presence_compose(&daemon->settings, &daemon->watch.game, &daemon->artwork,
-                   rich, &shown);
+                   daemon->firmware, rich, &shown);
   if (gateway_session_show(session, &shown) != 0) {
     return -1;
   }
@@ -167,7 +169,7 @@ static gateway_session *open_session(presence_daemon *daemon) {
 
   /* Identify carries only the plain card; details follow after login. */
   presence_compose(&daemon->settings, &daemon->watch.game, &daemon->artwork,
-                   false, &plain_card);
+                   daemon->firmware, false, &plain_card);
   status_board_set_presence(&plain_card);
   return gateway_session_open(daemon->settings.discord_token, &plain_card);
 }
@@ -192,6 +194,7 @@ static void on_session_lost(presence_daemon *daemon) {
 
 void presence_daemon_run(void) {
   static presence_daemon daemon;
+  firmware_version_describe(daemon.firmware);
   load_settings(&daemon);
 
   for (;;) {

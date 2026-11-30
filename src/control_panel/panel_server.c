@@ -42,13 +42,14 @@ static int open_listener(int port) {
   return listener;
 }
 
-static void serve_client(int client) {
+static void serve_client(int client, bool is_from_console) {
   struct timeval timeout = {.tv_sec = CLIENT_TIMEOUT_SEC};
   setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
   setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
   panel_request *request = malloc(sizeof(*request));
   if (request && panel_request_read(client, request)) {
+    request->is_from_console = is_from_console;
     panel_routes_handle(client, request);
   }
   free(request);
@@ -59,9 +60,11 @@ static void *serve_forever(void *context) {
   int listener = (int)(intptr_t)context;
 
   for (;;) {
-    int client = accept(listener, NULL, NULL);
+    struct sockaddr_in peer = {0};
+    socklen_t peer_size = sizeof(peer);
+    int client = accept(listener, (struct sockaddr *)&peer, &peer_size);
     if (client >= 0) {
-      serve_client(client);
+      serve_client(client, peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
     }
   }
   return NULL;

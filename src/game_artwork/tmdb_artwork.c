@@ -1,4 +1,4 @@
-#include "game_artwork/ps4_artwork.h"
+#include "game_artwork/tmdb_artwork.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,8 +23,8 @@ static const unsigned char tmdb_key[] = {
     0x1E, 0xEB, 0x56, 0xCA, 0x67, 0x53, 0xC2, 0xE6, 0xB0,
 };
 
-void ps4_artwork_metadata_path(const char *title_id,
-                               char path[PS4_ARTWORK_PATH_SIZE]) {
+void tmdb_artwork_metadata_path(const char *title_id,
+                               char path[TMDB_ARTWORK_PATH_SIZE]) {
   char document[32];
   unsigned char digest[SHA1_SIZE] = {0};
   char signature[SHA1_SIZE * 2 + 1];
@@ -37,7 +37,7 @@ void ps4_artwork_metadata_path(const char *title_id,
     snprintf(signature + i * 2, 3, "%02X", digest[i]);
   }
 
-  snprintf(path, PS4_ARTWORK_PATH_SIZE, "/tmdb2/%s_%s/%s.json", document,
+  snprintf(path, TMDB_ARTWORK_PATH_SIZE, "/tmdb2/%s_%s/%s.json", document,
            signature, document);
 }
 
@@ -64,10 +64,10 @@ static bool read_icon_url(const char *json, size_t length, char *url,
   return url[0] != '\0';
 }
 
-bool ps4_artwork_find_url(const char *title_id, dns_policy dns, char *url,
+bool tmdb_artwork_find_url(const char *title_id, dns_policy dns, char *url,
                            size_t capacity) {
-  char path[PS4_ARTWORK_PATH_SIZE];
-  ps4_artwork_metadata_path(title_id, path);
+  char path[TMDB_ARTWORK_PATH_SIZE];
+  tmdb_artwork_metadata_path(title_id, path);
 
   https_request request = {.method = "GET", .host = TMDB_HOST, .path = path, .dns = dns};
   https_response *response = malloc(sizeof(*response));

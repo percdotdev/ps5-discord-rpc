@@ -6,9 +6,10 @@
 static pthread_mutex_t board_lock = PTHREAD_MUTEX_INITIALIZER;
 static status_snapshot board;
 
-void status_board_init(long long started_at_ms) {
+void status_board_init(long long started_at_ms, const char *firmware) {
   pthread_mutex_lock(&board_lock);
   board.started_at_ms = started_at_ms;
+  snprintf(board.firmware, sizeof(board.firmware), "%s", firmware);
   pthread_mutex_unlock(&board_lock);
 }
 

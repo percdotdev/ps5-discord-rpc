@@ -3,183 +3,282 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>PS5 Discord RPC</title>
 <style>
+  /* One ink ramp (a living room at night), one accent (the console's light bar). */
   :root {
-    --shell: #eef1f6;      /* PS5 faceplate white */
-    --panel: #ffffff;
-    --ink: #0f1a3a;        /* deep console navy */
-    --muted: #5b6685;
-    --line: #d6dceb;
-    --blue: #0057e0;       /* PlayStation blue */
-    --blue-ink: #003fa6;
-    --ok: #17875a;
-    --warn: #b4540a;
-    --bad: #b3261e;
-    --card: #232530;       /* the Discord card itself */
-    --card-ink: #f2f3f7;
-    --card-muted: #b4b8c7;
-    --timer: #43c98a;
+    --deep: #07080d;
+    --page: #0b0d14;
+    --surface: #11141c;
+    --raised: #1a1e28;
+    --line: rgba(238, 240, 245, 0.08);
+    --line-strong: rgba(238, 240, 245, 0.16);
+    --text: #eef0f5;
+    --text-2: #a3a9b8;
+    --text-3: #7a8296;
+    --accent: #5b9dff;
+    --good: #4cc38a;
+    --wait: #e2a336;
+    --bad: #f0686c;
+    --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, "SF Pro Text", system-ui, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
-    margin: 0;
-    background: var(--shell);
-    color: var(--ink);
-    font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    margin: 0; min-height: 100vh;
+    background: var(--page); color: var(--text);
+    font: 400 15px/22px var(--sans);
+    -webkit-font-smoothing: antialiased;
   }
+
+  /* Signature: the light bar. It carries the connection state, like the console's own. */
+  #lightbar { height: 2px; background: var(--wait); transition: background-color 400ms var(--ease); }
+  body[data-tone=good] #lightbar { background: var(--accent); }
+  body[data-tone=bad] #lightbar { background: var(--bad); }
+
   header {
-    display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px;
-    max-width: 1080px; margin: 0 auto; padding: 28px 24px 8px;
+    display: flex; align-items: center; gap: 16px; height: 60px;
+    max-width: 1200px; margin: 0 auto; padding: 0 32px;
   }
-  h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
-  #link { font-weight: 600; }
-  #link::before {
-    content: ""; display: inline-block; width: 10px; height: 10px;
-    margin-right: 8px; border-radius: 50%; background: currentColor;
-  }
-  #link[data-tone=ok] { color: var(--ok); }
-  #link[data-tone=warn] { color: var(--warn); }
-  #link[data-tone=bad] { color: var(--bad); }
-  #version { margin-left: auto; color: var(--muted); font-size: 0.875rem; }
+  h1 { margin: 0; font-size: 16px; line-height: 1; font-weight: 600; }
+  #link { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; }
+  #link::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); }
+  body[data-tone=good] #link::before { background: var(--accent); }
+  body[data-tone=bad] #link::before { background: var(--bad); }
+  body[data-tone=bad] #link { color: var(--bad); }
+  #version { margin-left: auto; color: var(--text-3); font: 12px/16px var(--mono); }
 
   main {
-    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px;
-    max-width: 1080px; margin: 0 auto; padding: 16px 24px 56px; align-items: start;
+    display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: 48px;
+    max-width: 1200px; margin: 0 auto; padding: 16px 32px 64px; align-items: start;
   }
-  @media (max-width: 820px) { main { grid-template-columns: 1fr; gap: 28px; } }
-  @media (min-width: 821px) { #now { position: sticky; top: 16px; } }
+  h2 { margin: 0 0 12px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text-2); }
 
-  h2 { margin: 0 0 12px; font-size: 1.0625rem; font-weight: 650; }
-  p.note { margin: 6px 0 0; color: var(--muted); font-size: 0.875rem; max-width: 60ch; }
-
-  /* The live preview: the one dark object on the page. */
+  /* The moment: the card as friends see it, lit by the game's own cover. */
+  #stage {
+    position: relative; overflow: hidden; isolation: isolate;
+    min-height: 296px; display: grid; place-items: center; padding: 40px 24px;
+    background: var(--deep); border: 1px solid var(--line); border-radius: 20px;
+  }
+  #backdrop {
+    position: absolute; inset: -48px; z-index: -1;
+    background-size: cover; background-position: center;
+    filter: blur(48px) saturate(1.2); opacity: 0; transition: opacity 500ms var(--ease);
+  }
+  #backdrop.lit { opacity: 0.6; }
   #card {
-    background: var(--card); color: var(--card-ink);
-    border-radius: 14px; padding: 16px 18px 18px;
-    box-shadow: 0 18px 40px -18px rgba(15, 26, 58, 0.55);
+    width: 100%; max-width: 420px; padding: 16px;
+    background: rgba(17, 20, 28, 0.92); border: 1px solid var(--line-strong); border-radius: 16px;
+    box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.8);
   }
-  #card-kind { font-size: 0.8125rem; font-weight: 650; color: var(--card-muted); }
-  #card-body { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+  #card-kind { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-2); }
+  #card-body { display: flex; gap: 16px; align-items: center; margin-top: 12px; }
   #cover {
-    flex: none; width: 84px; height: 84px; border-radius: 12px; overflow: hidden;
-    display: grid; place-items: center;
-    background: #33364a; color: var(--card-muted); font-size: 2rem; font-weight: 700;
+    flex: none; width: 96px; height: 96px; border-radius: 12px; overflow: hidden;
+    display: grid; place-items: center; background: var(--raised);
+    color: var(--text-3); font-size: 32px; font-weight: 500;
   }
   #cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #card-text { min-width: 0; }
-  #card-name { font-weight: 700; overflow-wrap: anywhere; }
-  #card-details, #card-state { color: var(--card-muted); font-size: 0.875rem; overflow-wrap: anywhere; }
-  #card-timer { color: var(--timer); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-  #card-empty { color: var(--card-muted); margin: 8px 0 0; }
-  [hidden] { display: none !important; }
-
-  #detected { margin: 12px 2px 28px; color: var(--muted); font-size: 0.875rem; }
-
-  pre#log {
-    margin: 0; padding: 12px 14px; height: 220px; overflow: auto;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    font: 12.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace;
-    white-space: pre-wrap; overflow-wrap: anywhere;
+  #card-name { font-weight: 600; overflow-wrap: anywhere; }
+  #card-details, #card-state { color: var(--text-2); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+  #card-timer { color: var(--good); font: 13px/20px var(--mono); font-variant-numeric: tabular-nums; }
+  #card-empty { margin: 0; color: var(--text-2); font-size: 14px; line-height: 20px; }
+  #draft {
+    position: absolute; left: 16px; top: 12px;
+    color: var(--wait); font-size: 12px; line-height: 16px;
   }
 
-  form { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 22px 22px; }
-  fieldset { border: 0; margin: 0; padding: 18px 0; border-bottom: 1px solid var(--line); }
-  legend { padding: 0; font-size: 1.0625rem; font-weight: 650; }
-  label { display: block; margin-top: 14px; font-weight: 600; font-size: 0.9375rem; }
+  dl { margin: 16px 0 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  dt { color: var(--text-3); font-size: 12px; line-height: 16px; }
+  dd { margin: 4px 0 0; font: 13px/20px var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+  #log {
+    height: 248px; overflow: auto; padding: 12px 16px;
+    background: var(--deep); border: 1px solid var(--line); border-radius: 12px;
+    font: 12px/20px var(--mono);
+  }
+  #log div { display: flex; gap: 12px; }
+  #log time { flex: none; color: var(--text-3); }
+  #log span { color: var(--text-2); overflow-wrap: anywhere; min-width: 0; }
+  #log .error span { color: var(--bad); }
+  #log .event span { color: var(--text); }
+
+  /* Settings: flat sections divided by hairlines, no boxes inside boxes. */
+  form { border-top: 1px solid var(--line); }
+  fieldset { border: 0; margin: 0; padding: 24px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+  legend { float: left; width: 100%; padding: 0; margin-bottom: 16px; font-size: 15px; line-height: 22px; font-weight: 600; }
+  legend + * { clear: both; }
+  .field { margin-top: 16px; }
+  legend + .field, legend + .switch { margin-top: 0; }
+  label { display: block; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-2); }
   input[type=text], input[type=password], input[type=number] {
-    display: block; width: 100%; margin-top: 6px; padding: 9px 11px;
-    font: inherit; color: var(--ink); background: #f8f9fc;
-    border: 1px solid #b9c2d8; border-radius: 8px;
+    display: block; width: 100%; height: 40px; margin-top: 6px; padding: 0 12px;
+    font: inherit; color: var(--text); background: var(--surface);
+    border: 1px solid var(--line-strong); border-radius: 10px;
+    transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
   }
-  input[type=number] { max-width: 9rem; }
+  input[type=number] { max-width: 120px; font-family: var(--mono); }
+  input::placeholder { color: var(--text-3); }
+  input:hover { background: var(--raised); }
   input:focus-visible, button:focus-visible, summary:focus-visible {
-    outline: 3px solid rgba(0, 87, 224, 0.35); outline-offset: 2px; border-color: var(--blue);
+    outline: 2px solid var(--accent); outline-offset: 2px;
   }
-  label.check { display: flex; align-items: center; gap: 10px; font-weight: 500; }
-  label.check input { width: 18px; height: 18px; accent-color: var(--blue); }
-  code { font: 0.875em ui-monospace, Consolas, monospace; background: #e8ecf5; padding: 1px 5px; border-radius: 4px; }
-  details { padding: 16px 0 0; }
-  summary { cursor: pointer; font-weight: 600; }
-  .actions { display: flex; align-items: center; gap: 16px; margin-top: 22px; }
+  .hint { margin: 8px 0 0; color: var(--text-3); font-size: 13px; line-height: 20px; max-width: 62ch; text-wrap: pretty; }
+  code { font: 12px/16px var(--mono); color: var(--text-2); background: var(--raised); padding: 2px 6px; border-radius: 4px; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .tokens + .hint { margin-top: 6px; }
+
+  /* A switch is a checkbox, so it works with the keyboard and a controller. */
+  .switch { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 400; }
+  .switch input {
+    appearance: none; -webkit-appearance: none; flex: none; position: relative;
+    width: 36px; height: 20px; margin: 0; border-radius: 10px; cursor: pointer;
+    background: var(--raised); border: 1px solid var(--line-strong);
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+  }
+  .switch input::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--text-3);
+    transition: transform 150ms var(--ease), background-color 150ms var(--ease);
+  }
+  .switch input:checked { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked::after { transform: translateX(16px); background: var(--deep); }
+
+  details { padding: 20px 0 4px; border-bottom: 1px solid var(--line); }
+  details[open] { padding-bottom: 24px; }
+  summary { cursor: pointer; font-size: 15px; font-weight: 600; border-radius: 4px; }
+
+  .actions { display: flex; align-items: center; gap: 16px; padding-top: 24px; }
   button {
-    font: inherit; font-weight: 650; color: #fff; background: var(--blue);
-    border: 0; border-radius: 999px; padding: 10px 22px; cursor: pointer;
+    height: 40px; padding: 0 20px; cursor: pointer;
+    font: 500 14px/1 var(--sans); color: var(--deep); background: var(--text);
+    border: 0; border-radius: 10px;
+    transition: background-color 150ms var(--ease), transform 150ms var(--ease);
   }
-  button:hover { background: var(--blue-ink); }
-  button:disabled { opacity: 0.6; cursor: default; }
-  #result { font-size: 0.9375rem; }
-  #result[data-tone=ok] { color: var(--ok); }
+  button:hover { background: #ffffff; }
+  button:active { transform: scale(0.98); }
+  button:disabled { background: var(--raised); color: var(--text-3); cursor: default; }
+  .heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .heading h2 { margin: 0; }
+  button.quiet {
+    height: 28px; padding: 0 12px; font-size: 13px; border-radius: 8px;
+    color: var(--text-2); background: var(--raised); border: 1px solid var(--line-strong);
+  }
+  button.quiet:hover { color: var(--text); background: var(--raised); border-color: var(--text-3); }
+  #result { font-size: 14px; color: var(--text-2); }
+  #result[data-tone=good] { color: var(--good); }
   #result[data-tone=bad] { color: var(--bad); }
+
+  @media (max-width: 900px) {
+    header { padding: 0 16px; }
+    main { grid-template-columns: 1fr; gap: 40px; padding: 8px 16px 48px; }
+    dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 901px) { #now { position: sticky; top: 16px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
-<body>
+<body data-tone="wait">
+<div id="lightbar"></div>
 <header>
   <h1>PS5 Discord RPC</h1>
-  <span id="link" data-tone="warn" role="status">Loading</span>
+  <span id="link" role="status">Loading</span>
   <span id="version"></span>
 </header>
 
 <main>
   <section id="now">
-    <h2>On your Discord profile right now</h2>
-    <div id="card">
-      <div id="card-kind">Playing</div>
-      <div id="card-body">
-        <div id="cover"></div>
-        <div id="card-text">
-          <div id="card-name"></div>
-          <div id="card-details"></div>
-          <div id="card-state"></div>
-          <div id="card-timer"></div>
+    <h2>On your Discord profile</h2>
+    <div id="stage">
+      <div id="backdrop"></div>
+      <span id="draft" hidden>Preview of unsaved changes</span>
+      <div id="card">
+        <div id="card-kind">Playing</div>
+        <div id="card-body">
+          <div id="cover"></div>
+          <div id="card-text">
+            <div id="card-name"></div>
+            <div id="card-details"></div>
+            <div id="card-state"></div>
+            <div id="card-timer"></div>
+          </div>
         </div>
+        <p id="card-empty" hidden></p>
       </div>
-      <p id="card-empty" hidden>Nothing is shown while no game is running.</p>
     </div>
-    <p id="detected"></p>
 
-    <h2>Recent activity</h2>
-    <pre id="log" tabindex="0" aria-label="Recent log lines">Loading</pre>
+    <dl>
+      <div><dt>Game</dt><dd id="fact-game">None</dd></div>
+      <div><dt>Cover art</dt><dd id="fact-cover">None</dd></div>
+      <div><dt>Running for</dt><dd id="fact-uptime">0:00</dd></div>
+      <div><dt>Firmware</dt><dd id="fact-firmware"></dd></div>
+    </dl>
+
+    <div class="heading">
+      <h2>Recent activity</h2>
+      <button id="copy-log" class="quiet" type="button">Copy</button>
+    </div>
+    <div id="log" tabindex="0" role="log" aria-label="Recent activity"></div>
   </section>
 
   <form id="settings" autocomplete="off">
     <fieldset>
       <legend>Discord account</legend>
-      <label for="discord_token">Token</label>
-      <input id="discord_token" type="password" spellcheck="false" autocomplete="new-password">
-      <p class="note" id="token-note"></p>
+      <div class="field">
+        <label for="discord_token">Token</label>
+        <input id="discord_token" type="password" spellcheck="false" autocomplete="new-password">
+        <p class="hint" id="token-note"></p>
+      </div>
     </fieldset>
 
     <fieldset>
-      <legend>What the card says</legend>
-      <label for="details_text">First line</label>
-      <input id="details_text" type="text" maxlength="120">
-      <label for="state_text">Second line</label>
-      <input id="state_text" type="text" maxlength="120">
-      <p class="note">You can use <code>{game}</code>, <code>{title_id}</code>, <code>{platform}</code> and
-        <code>{edition}</code> (PS5 or PS4). Leave a line empty to hide it.</p>
-      <label for="idle_status">On the Home Screen</label>
-      <input id="idle_status" type="text" maxlength="120">
-      <p class="note">Leave empty to show nothing while no game is running.</p>
-      <label class="check"><input id="show_cover_art" type="checkbox"> Show the game's cover art</label>
-      <label class="check"><input id="show_elapsed_time" type="checkbox"> Show how long you have been playing</label>
+      <legend>Card text</legend>
+      <div class="field">
+        <label for="details_text">First line</label>
+        <input id="details_text" type="text" maxlength="120">
+      </div>
+      <div class="field">
+        <label for="state_text">Second line</label>
+        <input id="state_text" type="text" maxlength="120">
+        <div class="tokens"><code>{game}</code><code>{title_id}</code><code>{platform}</code><code>{edition}</code><code>{psversion}</code></div>
+        <p class="hint">These are filled in for you. An empty line is hidden.</p>
+      </div>
+      <div class="field">
+        <label for="idle_status">On the Home Screen</label>
+        <input id="idle_status" type="text" maxlength="120">
+        <p class="hint">Leave empty to show nothing while no game is running.</p>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Card extras</legend>
+      <label class="switch"><input id="show_cover_art" type="checkbox"> Cover art</label>
+      <label class="switch"><input id="show_elapsed_time" type="checkbox"> Time played</label>
     </fieldset>
 
     <details>
       <summary>Advanced</summary>
-      <label for="poll_interval_sec">Check for a new game every (seconds)</label>
-      <input id="poll_interval_sec" type="number" min="1" max="3600" step="1">
-      <label for="application_id">Discord application ID</label>
-      <input id="application_id" type="text" inputmode="numeric" maxlength="22">
-      <p class="note">The application the card belongs to. Its icon is used as the small badge.
-        Leave empty to use PlayStation Network.</p>
-      <label class="check"><input id="cover_art_public_dns" type="checkbox"> Find cover art even if the console's DNS blocks PlayStation servers</label>
-      <p class="note">DNS filters such as NanoDNS block Sony's domains. With this on, the cover lookup asks a public
-        DNS server for the address of the PlayStation server it needs. Nothing else goes around the filter.</p>
+      <div class="field">
+        <label for="poll_interval_sec">Seconds between game checks</label>
+        <input id="poll_interval_sec" type="number" min="1" max="3600" step="1">
+      </div>
+      <div class="field">
+        <label for="application_id">Discord application ID</label>
+        <input id="application_id" type="text" inputmode="numeric" maxlength="22">
+        <p class="hint">The application the card belongs to. Its icon becomes the small badge.
+          Leave empty for PlayStation Network.</p>
+      </div>
+      <label class="switch"><input id="cover_art_public_dns" type="checkbox"> Find covers when the console's DNS blocks PlayStation servers</label>
+      <p class="hint">DNS filters such as NanoDNS block Sony's domains. With this on, the cover lookup asks a public
+        DNS server for the one PlayStation address it needs. Nothing else goes around the filter.</p>
     </details>
 
     <div class="actions">
-      <button id="save" type="submit">Save changes</button>
+      <button id="save" type="submit" disabled>Save changes</button>
       <span id="result" role="status"></span>
     </div>
   </form>
@@ -188,11 +287,11 @@
 <script>
 (function () {
   var LINKS = {
-    starting:       ["Starting", "warn"],
-    needs_token:    ["Add your Discord token to begin", "warn"],
-    connecting:     ["Connecting to Discord", "warn"],
-    connected:      ["Connected to Discord", "ok"],
-    reconnecting:   ["Connection lost, trying again", "warn"],
+    starting:       ["Starting", "wait"],
+    needs_token:    ["Waiting for a Discord token", "wait"],
+    connecting:     ["Connecting to Discord", "wait"],
+    connected:      ["Connected to Discord", "good"],
+    reconnecting:   ["Connection lost, trying again", "wait"],
     token_rejected: ["Discord rejected the token", "bad"]
   };
   var TEXT_FIELDS = ["details_text", "state_text", "idle_status", "application_id"];
@@ -201,61 +300,106 @@
   var form = document.getElementById("settings");
   var formIsDirty = false;
   var formIsFilled = false;
-  var card = null;
+  var status = null;
   var clockOffsetMs = 0;
+  var logText = "";
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text || ""; el(id).hidden = !text; }
+  function two(n) { return (n < 10 ? "0" : "") + n; }
 
-  function showLink(state) {
-    var link = LINKS[state] || LINKS.starting;
-    el("link").textContent = link[0];
-    el("link").dataset.tone = link[1];
+  function clock(ms) {
+    var seconds = Math.max(0, Math.floor(ms / 1000));
+    var hours = Math.floor(seconds / 3600);
+    var minutes = Math.floor(seconds % 3600 / 60);
+    return (hours ? hours + ":" + two(minutes) : minutes) + ":" + two(seconds % 60);
+  }
+
+  function setTone(text, tone) {
+    el("link").textContent = text;
+    document.body.dataset.tone = tone;
+  }
+
+  /* The same placeholders the console fills in, so the draft preview is honest. */
+  function expand(line) {
+    var id = status.title_id;
+    return line.split("{game}").join(status.card.name)
+               .split("{title_id}").join(id)
+               .split("{platform}").join("PlayStation 5")
+               .split("{edition}").join(id.indexOf("PPSA") === 0 ? "PS5" : "PS4")
+               .split("{psversion}").join(status.psversion);
+  }
+
+  /* What the card shows: the live card, or the form's version while it has unsaved edits. */
+  function cardToShow() {
+    var live = status.card;
+    if (!formIsDirty) { return live; }
+    var playing = status.is_playing;
+    var name = playing ? live.name : el("idle_status").value;
+    var line = function (id) {
+      var text = playing ? expand(el(id).value) : "";
+      return text.length >= 2 ? text : "";
+    };
+    return {
+      visible: name !== "",
+      name: name,
+      details: line("details_text"),
+      state: line("state_text"),
+      cover_url: el("show_cover_art").checked ? live.cover_url : "",
+      has_timer: el("show_elapsed_time").checked,
+      started_at_ms: live.started_at_ms
+    };
   }
 
   function showCover(url, name) {
     var cover = el("cover");
-    var current = cover.dataset.url || "";
-    if (current === url && cover.dataset.name === name) { return; }
+    if (cover.dataset.url === url && cover.dataset.name === name) { return; }
     cover.dataset.url = url;
     cover.dataset.name = name;
     cover.textContent = "";
-    if (url) {
-      var image = new Image();
-      image.alt = "";
-      image.src = url;
-      image.onerror = function () { cover.textContent = name.charAt(0); };
-      cover.appendChild(image);
-    } else {
-      cover.textContent = name.charAt(0);
-    }
+    el("backdrop").classList.remove("lit");
+    if (!url) { cover.textContent = name.charAt(0); return; }
+
+    var image = new Image();
+    image.alt = "";
+    image.onload = function () {
+      el("backdrop").style.backgroundImage = "url(\"" + encodeURI(url) + "\")";
+      el("backdrop").classList.add("lit");
+    };
+    image.onerror = function () { cover.textContent = name.charAt(0); };
+    image.src = url;
+    cover.appendChild(image);
   }
 
   function showTimer() {
-    if (!card || !card.visible || !card.has_timer) { setText("card-timer", ""); return; }
-    var seconds = Math.max(0, Math.floor((Date.now() + clockOffsetMs - card.started_at_ms) / 1000));
-    var hours = Math.floor(seconds / 3600);
-    var minutes = Math.floor(seconds % 3600 / 60);
-    var two = function (n) { return (n < 10 ? "0" : "") + n; };
-    setText("card-timer", (hours ? hours + ":" + two(minutes) : minutes) + ":" + two(seconds % 60));
+    if (!status) { return; }
+    var card = cardToShow();
+    var now = Date.now() + clockOffsetMs;
+    setText("card-timer", card.visible && card.has_timer ? clock(now - card.started_at_ms) : "");
+    el("fact-uptime").textContent = clock(now - status.running_since_ms);
   }
 
-  function showCard(status) {
-    card = status.card;
-    clockOffsetMs = status.now_ms - Date.now();
+  function showCard() {
+    var card = cardToShow();
+    el("draft").hidden = !formIsDirty;
     el("card-body").hidden = !card.visible;
     el("card-kind").hidden = !card.visible;
     el("card-empty").hidden = card.visible;
+    el("card-empty").textContent = status.link === "needs_token"
+      ? "Add your Discord token and the card appears here"
+      : "Nothing is shown while no game is running";
     if (card.visible) {
       setText("card-name", card.name);
       setText("card-details", card.details);
       setText("card-state", card.state);
       showCover(card.cover_url, card.name);
+    } else {
+      showCover("", "");
     }
+    el("fact-game").textContent = status.is_playing ? status.title_id : "None";
+    el("fact-cover").textContent = status.card.cover_url ? "Found" : "None";
+    el("fact-firmware").textContent = status.psversion;
     showTimer();
-    el("detected").textContent = status.is_playing
-      ? "Detected game " + status.title_id + "."
-      : "No game is running on the console.";
   }
 
   function fillForm(settings) {
@@ -266,27 +410,46 @@
     el("discord_token").placeholder = settings.has_token ? "Leave empty to keep the saved token" : "Paste your token";
     el("token-note").textContent = settings.has_token
       ? "A token ending in " + settings.token_hint + " is saved on the console. It is never sent back to this page."
-      : "No token is saved yet. The daemon starts as soon as you save one.";
+      : "No token is saved yet. The console connects as soon as you save one.";
     formIsFilled = true;
   }
 
   function refresh() {
-    fetch("/api/status").then(function (response) { return response.json(); }).then(function (status) {
-      showLink(status.link);
-      el("version").textContent = "Version " + status.version;
-      showCard(status);
-      if (!formIsFilled || !formIsDirty) { fillForm(status.settings); }
-    }).catch(function () {
-      el("link").textContent = "Cannot reach the console";
-      el("link").dataset.tone = "bad";
-    });
+    fetch("/api/status").then(function (response) { return response.json(); }).then(function (latest) {
+      var link = LINKS[latest.link] || LINKS.starting;
+      status = latest;
+      clockOffsetMs = latest.now_ms - Date.now();
+      setTone(link[0], link[1]);
+      el("version").textContent = "v" + latest.version;
+      if (!formIsFilled || !formIsDirty) { fillForm(latest.settings); }
+      showCard();
+    }).catch(function () { setTone("Cannot reach the console", "bad"); });
+  }
+
+  /* "2026-11-30 12:55:10 UTC [INFO] message" becomes a time and a message. */
+  function logLine(text) {
+    var match = /^\S+ (\S+) UTC \[(\w+)\] (.*)$/.exec(text);
+    var row = document.createElement("div");
+    var time = document.createElement("time");
+    var message = document.createElement("span");
+    time.textContent = match ? match[1] : "";
+    message.textContent = match ? match[3] : text;
+    if (match && match[2] === "ERROR") { row.className = "error"; }
+    else if (match && /^(now playing|gateway: logged in)/.test(match[3])) { row.className = "event"; }
+    row.appendChild(time);
+    row.appendChild(message);
+    return row;
   }
 
   function refreshLog() {
     fetch("/api/log").then(function (response) { return response.text(); }).then(function (text) {
       var log = el("log");
+      logText = text;
       var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
-      log.textContent = text || "Nothing logged yet.";
+      var lines = text.split("\n").filter(function (line) { return line !== ""; });
+      log.textContent = "";
+      if (!lines.length) { log.appendChild(logLine("Nothing logged yet")); }
+      lines.forEach(function (line) { log.appendChild(logLine(line)); });
       if (atBottom) { log.scrollTop = log.scrollHeight; }
     }).catch(function () {});
   }
@@ -296,7 +459,39 @@
     el("result").dataset.tone = tone;
   }
 
-  form.addEventListener("input", function () { formIsDirty = true; showResult("", ""); });
+  /* The panel is served over plain HTTP, where the clipboard API is not
+     available, so fall back to copying from a temporary text box. */
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) { return navigator.clipboard.writeText(text); }
+    return new Promise(function (resolve, reject) {
+      var box = document.createElement("textarea");
+      box.value = text;
+      box.setAttribute("readonly", "");
+      box.style.position = "fixed";
+      box.style.opacity = "0";
+      document.body.appendChild(box);
+      box.select();
+      var copied = document.execCommand("copy");
+      document.body.removeChild(box);
+      if (copied) { resolve(); } else { reject(); }
+    });
+  }
+
+  el("copy-log").addEventListener("click", function () {
+    var button = el("copy-log");
+    var done = function (label) {
+      button.textContent = label;
+      setTimeout(function () { button.textContent = "Copy"; }, 1600);
+    };
+    copyText(logText).then(function () { done("Copied"); }, function () { done("Could not copy"); });
+  });
+
+  form.addEventListener("input", function () {
+    formIsDirty = true;
+    el("save").disabled = false;
+    showResult("", "");
+    if (status) { showCard(); }
+  });
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -312,14 +507,17 @@
       .then(function (result) {
         if (result[0]) {
           formIsDirty = false;
-          showResult("Saved", "ok");
+          showResult("Saved", "good");
           refresh();
         } else {
-          showResult(result[1].error || "The settings were not saved.", "bad");
+          el("save").disabled = false;
+          showResult(result[1].error || "The settings were not saved", "bad");
         }
       })
-      .catch(function () { showResult("Cannot reach the console. Nothing was saved.", "bad"); })
-      .then(function () { el("save").disabled = false; });
+      .catch(function () {
+        el("save").disabled = false;
+        showResult("Cannot reach the console, nothing was saved", "bad");
+      });
   });
 
   refresh();

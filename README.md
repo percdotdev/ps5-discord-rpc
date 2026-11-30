@@ -21,8 +21,8 @@ v0.50. Targets firmware 13.60.
    Open it in a browser on any device on your network.
 3. Paste your Discord token and save. The daemon connects straight away.
 
-Sending the payload a second time does nothing: the copy that is already
-running keeps going.
+Sending the payload again restarts it: the new copy asks the running one to
+stop and takes its place. That is also how you update to a newer build.
 
 ## The control panel
 
@@ -38,7 +38,7 @@ the settings; the saved token is never sent back to the browser.
 | Part | Source |
 | --- | --- |
 | Title | The game's name from `param.json` (PS5) or `param.sfo` (PS4). |
-| Cover | PlayStation Store art for PS5 titles, Sony's title database for PS4 titles. |
+| Cover | Sony's title database for PS4 titles, then the PlayStation Store (Americas, Europe, Japan and Asia stores in turn). |
 | Badge | The icon of the Discord application (PlayStation Network by default). |
 | First and second line | Your own text, see below. |
 | Timer | Time since the game started. |
@@ -51,13 +51,13 @@ The two text lines accept placeholders:
 | `{title_id}` | For example `PPSA01234` |
 | `{platform}` | `PlayStation 5` |
 | `{edition}` | `PS5` or `PS4`, depending on the game |
+| `{psversion}` | The console firmware, for example `13.60` |
 
 ### Cover art and DNS filters
 
 Many jailbroken consoles run a DNS filter such as NanoDNS that blocks Sony's
 domains, and the cover lookup needs one PlayStation server
-(`tmdb.np.dl.playstation.net` for PS4 titles, `store.playstation.com` for PS5
-titles). When the console's DNS has no usable address for that server, the
+(`tmdb.np.dl.playstation.net` or `store.playstation.com`). When the console's DNS has no usable address for that server, the
 daemon asks a public DNS server (1.1.1.1, then 8.8.8.8) for it instead and
 notes this in the log. Only the cover lookup does this; the request is a plain
 anonymous download and the connection is still verified by TLS. Turn it off
@@ -123,6 +123,7 @@ does. Directories hold files only, and files include each other by full path
 | `game_artwork/` | Finding a public cover image for a title. |
 | `discord_gateway/` | The Gateway session: Hello, Identify, heartbeat, presence, backoff. |
 | `discord_api/` | Discord REST calls: image registration, application icon. |
+| `console_info/` | Facts about the console itself, such as its firmware version. |
 | `runtime_state/` | Live settings and status shared by the daemon and the panel. |
 | `config/` | Reading and writing `config.ini`. |
 | `websocket/` | RFC 6455 handshake, frames and message reassembly. |

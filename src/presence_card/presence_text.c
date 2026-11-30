@@ -21,12 +21,13 @@ static const char *match(const char *cursor, const substitution *table,
 }
 
 void presence_text_expand(const char *template_text, const game_state *game,
-                          char *text, size_t capacity) {
+                          const char *firmware, char *text, size_t capacity) {
   const substitution table[] = {
       {"{game}", game->name},
       {"{title_id}", game->title_id},
       {"{platform}", "PlayStation 5"},
       {"{edition}", title_id_is_ps5(game->title_id) ? "PS5" : "PS4"},
+      {"{psversion}", firmware},
   };
   size_t used = 0;
 

@@ -3,14 +3,19 @@
 
 #include "clock/clock.h"
 #include "config/config.h"
+#include "console_info/firmware_version.h"
 #include "control_panel/panel_address.h"
 #include "control_panel/panel_server.h"
+#include "control_panel/panel_takeover.h"
 #include "daemon/presence_daemon.h"
 #include "journal/journal.h"
 #include "runtime_state/live_settings.h"
 #include "runtime_state/status_board.h"
 #include "storage/data_directory.h"
 #include "toast/toast.h"
+
+#define TAKEOVER_ATTEMPTS 10
+#define TAKEOVER_RETRY_MS 500
 
 /* Tells the user where the control panel is, if it could be started. */
 static void announce(const config *settings, bool panel_is_up) {
@@ -37,8 +42,30 @@ static void announce(const config *settings, bool panel_is_up) {
   }
 }
 
+/*
+ * Starts the control panel. If a copy of the daemon already holds the
+ * port, that copy is asked to stop and this one takes its place, so
+ * sending the payload again restarts (or updates) the daemon.
+ */
+static int start_panel(int port) {
+  int panel = panel_server_start(port);
+  if (panel != PANEL_SERVER_PORT_BUSY || !panel_takeover_request(port)) {
+    return panel;
+  }
+
+  journal_info("replacing the copy that was already running");
+  for (int attempt = 0;
+       attempt < TAKEOVER_ATTEMPTS && panel == PANEL_SERVER_PORT_BUSY;
+       attempt++) {
+    clock_sleep_ms(TAKEOVER_RETRY_MS);
+    panel = panel_server_start(port);
+  }
+  return panel;
+}
+
 int main(void) {
   config settings;
+  char firmware[FIRMWARE_VERSION_SIZE];
 
   signal(SIGPIPE, SIG_IGN); /* a dropped connection must not kill us */
   data_directory_ensure();
@@ -50,13 +77,16 @@ int main(void) {
     return 1;
   }
 
+  firmware_version_describe(firmware);
   live_settings_init(&settings);
-  status_board_init(clock_unix_ms());
+  status_board_init(clock_unix_ms(), firmware);
 
-  int panel = panel_server_start(settings.web_port);
+  int panel = start_panel(settings.web_port);
   if (panel == PANEL_SERVER_PORT_BUSY) {
-    journal_error("another copy is already running, exiting");
-    toast_show("Discord RPC: already running");
+    journal_error("port %d is in use by something that will not stop",
+                  settings.web_port);
+    toast_show("Discord RPC: already running, restart the console to "
+               "replace it");
     return 1;
   }
   announce(&settings, panel == 0);

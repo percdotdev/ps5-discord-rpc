@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "control_panel/panel_page.h"
 #include "control_panel/panel_settings.h"
@@ -61,6 +62,17 @@ static void save_settings(int client, const panel_request *request) {
   panel_respond_json(client, 400, body);
 }
 
+/*
+ * A newer copy of the payload asks the running one to step aside. Only the
+ * console itself may ask, so nobody on the network can stop the daemon.
+ */
+static void shut_down(int client) {
+  panel_respond_json(client, 200, "{\"stopping\":true}");
+  close(client);
+  journal_info("stopping: a new copy of the payload is taking over");
+  exit(0);
+}
+
 void panel_routes_handle(int client, const panel_request *request) {
   if (is(request, "GET", "/")) {
     serve_page(client);
@@ -70,6 +82,8 @@ void panel_routes_handle(int client, const panel_request *request) {
     serve_log(client);
   } else if (is(request, "POST", "/api/settings")) {
     save_settings(client, request);
+  } else if (is(request, "POST", "/api/shutdown") && request->is_from_console) {
+    shut_down(client);
   } else {
     panel_respond_json(client, 404, "{\"error\":\"Not found.\"}");
   }

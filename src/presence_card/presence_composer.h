@@ -15,5 +15,5 @@
  * the configured text lines and the artwork.
  */
 void presence_compose(const config *settings, const game_state *game,
-                      const presence_artwork *artwork, bool rich,
-                      presence *shown);
+                      const presence_artwork *artwork, const char *firmware,
+                      bool rich, presence *shown);
