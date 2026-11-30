@@ -11,6 +11,7 @@
 #include "journal/journal.h"
 #include "runtime_state/live_settings.h"
 #include "runtime_state/status_board.h"
+#include "self_update/self_update.h"
 #include "storage/data_directory.h"
 #include "toast/toast.h"
 
@@ -90,6 +91,7 @@ int main(void) {
     return 1;
   }
   announce(&settings, panel == 0);
+  self_update_start();
 
   presence_daemon_run();
   return 0;

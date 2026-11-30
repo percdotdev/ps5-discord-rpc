@@ -24,6 +24,22 @@ v0.50. Targets firmware 13.60.
 Sending the payload again restarts it: the new copy asks the running one to
 stop and takes its place. That is also how you update to a newer build.
 
+## Updating
+
+If you installed the payload through
+[PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager) 0.6.5 or
+newer, the control panel updates it for you. When a newer version is in the
+source you installed from, the console shows a toast and the panel shows an
+**Update** button. Pressing it asks Payload Manager to download and verify the
+new version and start it; the new copy then takes over and the page reloads.
+
+This uses Payload Manager's
+[Payload API](https://github.com/itsPLK/ps5-payload-manager/blob/v0.6.5/PAYLOAD_API.md)
+with the catalogue id `ps5-discord-rpc` (the `id` in `repo.json`). The daemon
+never touches Payload Manager's files. The update line stays hidden when
+Payload Manager is not running or the payload was sent to the console another
+way, and says so when the API is turned off in Payload Manager's settings.
+
 ## The control panel
 
 - **Live preview** of the card on your Discord profile, with a running timer.
@@ -129,6 +145,7 @@ does. Directories hold files only, and files include each other by full path
 | `game_artwork/` | Finding a public cover image for a title. |
 | `discord_gateway/` | The Gateway session: Hello, Identify, heartbeat, presence, backoff. |
 | `discord_api/` | Discord REST calls: image registration, application icon. |
+| `self_update/` | Checking for and installing newer versions through PS5 Payload Manager. |
 | `console_info/` | Facts about the console itself, such as its firmware version. |
 | `runtime_state/` | Live settings and status shared by the daemon and the panel. |
 | `config/` | Reading and writing `config.ini`. |
@@ -143,7 +160,9 @@ does. Directories hold files only, and files include each other by full path
 | `clock/` | Monotonic time, wall-clock time and sleeping. |
 
 `daemon` and `control_panel` sit at the top and only meet through
-`runtime_state`. Below them, dependencies point one way:
+`runtime_state`. `self_update` runs on its own thread and talks only to
+Payload Manager; the panel reads its progress and passes on button presses.
+Below them, dependencies point one way:
 `presence_card` → `game_artwork` / `discord_api` → `http_client` → `tls`, and
 `discord_gateway` → `websocket` → `tls`.
 

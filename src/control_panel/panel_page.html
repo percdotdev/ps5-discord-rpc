@@ -51,7 +51,12 @@
   body[data-tone=good] #link::before { background: var(--accent); }
   body[data-tone=bad] #link::before { background: var(--bad); }
   body[data-tone=bad] #link { color: var(--bad); }
-  #version { margin-left: auto; color: var(--text-3); font: 12px/16px var(--mono); }
+  #aside { margin-left: auto; display: flex; align-items: center; gap: 16px; min-width: 0; }
+  #update { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--text-2); font-size: 13px; line-height: 20px; }
+  #update-note { max-width: 48ch; text-wrap: pretty; }
+  #update[data-state=available] #update-note { color: var(--text); }
+  #update[data-state=failed] #update-note { color: var(--bad); }
+  #version { color: var(--text-3); font: 12px/16px var(--mono); }
 
   main {
     display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: 48px;
@@ -171,12 +176,15 @@
     color: var(--text-2); background: var(--raised); border: 1px solid var(--line-strong);
   }
   button.quiet:hover { color: var(--text); background: var(--raised); border-color: var(--text-3); }
+  button.quiet { flex: none; }
+  button.quiet.go, button.quiet.go:hover { color: var(--deep); background: var(--text); border-color: var(--text); }
+  button.quiet.go:hover { background: #ffffff; }
   #result { font-size: 14px; color: var(--text-2); }
   #result[data-tone=good] { color: var(--good); }
   #result[data-tone=bad] { color: var(--bad); }
 
   @media (max-width: 900px) {
-    header { padding: 0 16px; }
+    header { height: auto; min-height: 60px; flex-wrap: wrap; row-gap: 8px; padding: 12px 16px; }
     main { grid-template-columns: 1fr; gap: 40px; padding: 8px 16px 48px; }
     dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -189,7 +197,13 @@
 <header>
   <h1>PS5 Discord RPC</h1>
   <span id="link" role="status">Loading</span>
-  <span id="version"></span>
+  <div id="aside">
+    <div id="update" hidden>
+      <span id="update-note" role="status"></span>
+      <button id="update-action" class="quiet" type="button"></button>
+    </div>
+    <span id="version"></span>
+  </div>
 </header>
 
 <main>
@@ -296,6 +310,17 @@
     reconnecting:   ["Connection lost, trying again", "wait"],
     token_rejected: ["Discord rejected the token", "bad"]
   };
+  /* Updates come through PS5 Payload Manager: what to say, and what the button does. */
+  var UPDATES = {
+    api_disabled: ["Updates are turned off in Payload Manager's settings"],
+    checking:     ["Checking for updates"],
+    unchecked:    ["Couldn't check for updates", "Check again", "check"],
+    current:      ["Up to date", "Check now", "check"],
+    available:    ["{latest} is available", "Update", "install"],
+    installing:   ["Installing the new version"],
+    restarting:   ["Restarting with the new version"],
+    failed:       ["{problem}", "Check again", "check"]
+  };
   var TEXT_FIELDS = ["details_text", "state_text", "idle_status", "application_id"];
   var FLAG_FIELDS = ["show_cover_art", "show_elapsed_time", "cover_art_public_dns"];
 
@@ -305,6 +330,7 @@
   var status = null;
   var clockOffsetMs = 0;
   var logText = "";
+  var loadedVersion = "";
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text || ""; el(id).hidden = !text; }
@@ -416,13 +442,31 @@
     formIsFilled = true;
   }
 
+  /* Hidden unless Payload Manager installed this payload and can update it. */
+  function showUpdate(update) {
+    var view = UPDATES[update.state];
+    el("update").hidden = !view;
+    if (!view) { return; }
+    el("update").dataset.state = update.state;
+    el("update-note").textContent = view[0].replace("{latest}", update.latest_version)
+                                           .replace("{problem}", update.problem);
+    el("update-action").hidden = !view[1];
+    el("update-action").textContent = view[1] || "";
+    el("update-action").dataset.action = view[2] || "";
+    el("update-action").className = update.state === "available" ? "quiet go" : "quiet";
+  }
+
   function refresh() {
     fetch("/api/status").then(function (response) { return response.json(); }).then(function (latest) {
       var link = LINKS[latest.link] || LINKS.starting;
       status = latest;
       clockOffsetMs = latest.now_ms - Date.now();
       setTone(link[0], link[1]);
+      /* A different version answering means the update finished: load its page. */
+      if (loadedVersion && loadedVersion !== latest.version) { location.reload(); return; }
+      loadedVersion = latest.version;
       el("version").textContent = "v" + latest.version;
+      showUpdate(latest.update);
       if (!formIsFilled || !formIsDirty) { fillForm(latest.settings); }
       showCard();
     }).catch(function () { setTone("Cannot reach the console", "bad"); });
@@ -486,6 +530,12 @@
       setTimeout(function () { button.textContent = "Copy"; }, 1600);
     };
     copyText(logText).then(function () { done("Copied"); }, function () { done("Could not copy"); });
+  });
+
+  el("update-action").addEventListener("click", function () {
+    var button = el("update-action");
+    button.hidden = true;
+    fetch("/api/update/" + button.dataset.action, { method: "POST" }).then(refresh, refresh);
   });
 
   form.addEventListener("input", function () {

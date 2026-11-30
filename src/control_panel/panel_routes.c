@@ -10,6 +10,7 @@
 #include "control_panel/panel_status.h"
 #include "journal/journal.h"
 #include "json/json_writer.h"
+#include "self_update/self_update.h"
 
 #define STATUS_CAPACITY 4096
 #define LOG_CAPACITY 8192
@@ -62,6 +63,17 @@ static void save_settings(int client, const panel_request *request) {
   panel_respond_json(client, 400, body);
 }
 
+/* Both answer at once; the page follows progress through /api/status. */
+static void check_for_update(int client) {
+  self_update_check_now();
+  panel_respond_json(client, 202, "{\"checking\":true}");
+}
+
+static void install_update(int client) {
+  self_update_install();
+  panel_respond_json(client, 202, "{\"installing\":true}");
+}
+
 /*
  * A newer copy of the payload asks the running one to step aside. Only the
  * console itself may ask, so nobody on the network can stop the daemon.
@@ -82,6 +94,10 @@ void panel_routes_handle(int client, const panel_request *request) {
     serve_log(client);
   } else if (is(request, "POST", "/api/settings")) {
     save_settings(client, request);
+  } else if (is(request, "POST", "/api/update/check")) {
+    check_for_update(client);
+  } else if (is(request, "POST", "/api/update/install")) {
+    install_update(client);
   } else if (is(request, "POST", "/api/shutdown") && request->is_from_console) {
     shut_down(client);
   } else {

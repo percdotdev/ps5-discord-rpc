@@ -8,6 +8,7 @@
 #include "json/json_writer.h"
 #include "runtime_state/live_settings.h"
 #include "runtime_state/status_board.h"
+#include "self_update/update_board.h"
 
 #define TOKEN_HINT_LENGTH 4
 
@@ -68,6 +69,18 @@ static void write_settings(json_writer *json, const config *settings) {
   json_write(json, "}");
 }
 
+static void write_update(json_writer *json) {
+  update_snapshot update;
+  update_board_read(&update);
+
+  json_write(json, ",\"update\":{\"state\":");
+  json_write_string(json, update_state_name(update.state));
+  write_text(json, "installed_version", update.installed_version);
+  write_text(json, "latest_version", update.latest_version);
+  write_text(json, "problem", update.problem);
+  json_write(json, "}");
+}
+
 bool panel_status_write(char *text, size_t capacity) {
   status_snapshot status;
   config settings;
@@ -86,6 +99,7 @@ bool panel_status_write(char *text, size_t capacity) {
   write_number(&json, "running_since_ms", status.started_at_ms);
   write_card(&json, &status);
   write_settings(&json, &settings);
+  write_update(&json);
   json_write(&json, "}");
 
   return !json.overflowed;
