@@ -15,6 +15,7 @@ int main(void) {
   test_discord_gateway();
   test_presence_card();
   test_dns();
+  test_http_client();
 
   if (failed_checks > 0) {
     printf("%d check(s) failed\n", failed_checks);

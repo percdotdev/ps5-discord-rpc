@@ -5,12 +5,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "http_client/http_date.h"
 #include "journal/journal.h"
 #include "websocket/websocket_key.h"
 
 #define RESPONSE_TIMEOUT_MS 15000
 #define HEADER_END "\r\n\r\n"
 #define ACCEPT_HEADER "\r\nsec-websocket-accept:"
+#define DATE_HEADER "\r\ndate:"
 
 static int send_upgrade_request(tls_stream *stream, const char *host,
                                 const char *path, const char *key) {
@@ -83,7 +85,7 @@ static bool accept_matches(char *headers, const char *expected) {
 }
 
 int websocket_handshake(tls_stream *stream, const char *host,
-                        const char *path) {
+                        const char *path, long long *server_time_ms) {
   char key[WEBSOCKET_KEY_SIZE];
   char expected_accept[WEBSOCKET_ACCEPT_SIZE];
   char headers[2048];
@@ -104,6 +106,13 @@ int websocket_handshake(tls_stream *stream, const char *host,
   if (!accept_matches(headers, expected_accept)) {
     journal_error("websocket: server sent a wrong Sec-WebSocket-Accept");
     return -1;
+  }
+
+  /* accept_matches lowercased the header names. */
+  const char *date = strstr(headers, DATE_HEADER);
+  *server_time_ms = 0;
+  if (date) {
+    http_date_parse(date + strlen(DATE_HEADER), server_time_ms);
   }
   return 0;
 }

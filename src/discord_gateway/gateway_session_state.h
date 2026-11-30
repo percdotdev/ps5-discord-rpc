@@ -10,4 +10,6 @@ struct gateway_session {
   tls_stream *stream;
   gateway_heartbeat *heartbeat;
   bool ready;
+  /* Discord's clock minus the console's, so timers survive a wrong console clock. */
+  long long clock_skew_ms;
 };

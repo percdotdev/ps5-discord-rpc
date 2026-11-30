@@ -51,6 +51,7 @@ TEST_SOURCES := $(wildcard tests/*.c) \
                 src/presence_card/presence_text.c \
                 src/dns/dns_message.c \
                 src/console_info/firmware_format.c \
+                src/http_client/http_date.c \
                 $(addprefix $(MBEDTLS_DIR)/library/, \
                     sha1.c base64.c platform_util.c constant_time.c)
 

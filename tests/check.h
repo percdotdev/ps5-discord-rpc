@@ -30,3 +30,4 @@ void test_websocket(void);
 void test_discord_gateway(void);
 void test_presence_card(void);
 void test_dns(void);
+void test_http_client(void);
