@@ -1,4 +1,4 @@
-# ps5-discord-rpc
+# <img src="assets/icon0.png" alt="" width="40" align="top"> ps5-discord-rpc
 
 A standalone background payload for jailbroken PS5 consoles that shows the
 game you are playing on your Discord profile, with cover art. It talks to
@@ -104,7 +104,13 @@ make test PS5_HOST=192.168.1.50
 
 Mbed TLS 3.6.4 is downloaded (checksum-verified) and compiled into the
 payload, because the SDK does not ship a TLS library. Pushing a `v*` tag makes
-the GitHub workflow publish the `.elf` and a stamped `repo.json` as a release.
+the GitHub workflow publish the `.elf`, a stamped `repo.json` and `icons.json` as a
+release.
+
+The icon lives in `assets/` (`icon.svg` is the source, `icon0.png` is what
+payload catalogues pick up). After changing it, run
+`tools/build_icons_manifest.sh` to refresh `icons.json` and the `icon_key` in
+`repo.json`.
 
 ## How the code is organised
 

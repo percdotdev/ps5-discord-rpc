@@ -59,3 +59,4 @@ jobs:
           files: |
             ps5-discord-rpc.elf
             repo.json
+            icons.json

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The profile card under the console's light bar. Same mark as the panel's favicon. -->
+  <rect width="256" height="256" rx="56" fill="#0b0d14"/>
+  <rect x="48" y="40" width="160" height="20" rx="10" fill="#5b9dff"/>
+  <rect x="36" y="92" width="184" height="124" rx="28" fill="#1a1e28"/>
+  <rect x="60" y="116" width="76" height="76" rx="16" fill="#eef0f5"/>
+  <rect x="152" y="124" width="44" height="14" rx="7" fill="#a3a9b8"/>
+  <rect x="152" y="150" width="32" height="14" rx="7" fill="#7a8296"/>
+  <rect x="152" y="176" width="36" height="14" rx="7" fill="#4cc38a"/>
+</svg>
