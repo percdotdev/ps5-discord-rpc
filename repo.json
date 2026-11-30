@@ -11,7 +11,7 @@
       "source_direct": "https://github.com/percdotdev/ps5-discord-rpc/releases/latest/download/ps5-discord-rpc.elf",
       "description": "Shows the game you are playing on your Discord profile, with cover art, straight from the console. Settings at http://<PS5-IP>:9480.",
       "last_update": "2026-11-30",
-      "version": "v0.3.0",
+      "version": "0.3.0",
       "category": "Utilities",
       "checksum": "",
       "icon_key": "401cdca22a9256bd98eb0f3ea13097a1a4d7b63790875fcf48783069518f409a"

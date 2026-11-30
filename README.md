@@ -16,7 +16,8 @@ v0.50. Targets firmware 13.60.
 ## Setup
 
 1. Send `ps5-discord-rpc.elf` to the console's ELF loader (port 9021), or
-   install it through PS5 Payload Manager using `repo.json`.
+   install it through PS5 Payload Manager by adding this source:
+   `https://github.com/percdotdev/ps5-discord-rpc/releases/latest/download/repo.json`
 2. A toast shows the control panel address, e.g. `http://192.168.1.50:9480`.
    Open it in a browser on any device on your network.
 3. Paste your Discord token and save. The daemon connects straight away.
@@ -119,9 +120,30 @@ make test PS5_HOST=192.168.1.50
 ```
 
 Mbed TLS 3.6.4 is downloaded (checksum-verified) and compiled into the
-payload, because the SDK does not ship a TLS library. Pushing a `v*` tag makes
-the GitHub workflow publish the `.elf`, a stamped `repo.json` and `icons.json` as a
-release.
+payload, because the SDK does not ship a TLS library.
+
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please).
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/),
+and they decide the next version and write the release notes:
+
+| Commit | Example | Version |
+| --- | --- | --- |
+| `fix:` | `fix: keep the timer right after a reconnect` | patch, 0.3.0 → 0.3.1 |
+| `feat:` | `feat: show the PS4 edition on the card` | minor, 0.3.0 → 0.4.0 |
+| `feat!:` or `fix!:` | `feat!: rename the config keys` | minor before 1.0.0, major after |
+| `docs:`, `ci:`, `chore:`, `refactor:`, `test:` | | no release, not in the notes |
+
+Every push to `main` updates a pull request named `chore(main): release x.y.z`
+with the version bump and the changelog. Merging it tags the version and
+publishes the GitHub release with the `.elf`, a `repo.json` stamped with the
+build's checksum, and `icons.json`. The version in `src/runtime_state/version.h`
+and `repo.json` is written by that pull request; do not edit it by hand.
+
+A commit that does not follow the convention is left out of the notes and does
+not cause a release. To force a version, put `Release-As: 1.0.0` in a commit
+body.
 
 The icon lives in `assets/` (`icon.svg` is the source, `icon0.png` is what
 payload catalogues pick up). After changing it, run
