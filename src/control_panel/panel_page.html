@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PS5 Discord RPC</title>
+<style>
+  :root {
+    --shell: #eef1f6;      /* PS5 faceplate white */
+    --panel: #ffffff;
+    --ink: #0f1a3a;        /* deep console navy */
+    --muted: #5b6685;
+    --line: #d6dceb;
+    --blue: #0057e0;       /* PlayStation blue */
+    --blue-ink: #003fa6;
+    --ok: #17875a;
+    --warn: #b4540a;
+    --bad: #b3261e;
+    --card: #232530;       /* the Discord card itself */
+    --card-ink: #f2f3f7;
+    --card-muted: #b4b8c7;
+    --timer: #43c98a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--shell);
+    color: var(--ink);
+    font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px;
+    max-width: 1080px; margin: 0 auto; padding: 28px 24px 8px;
+  }
+  h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+  #link { font-weight: 600; }
+  #link::before {
+    content: ""; display: inline-block; width: 10px; height: 10px;
+    margin-right: 8px; border-radius: 50%; background: currentColor;
+  }
+  #link[data-tone=ok] { color: var(--ok); }
+  #link[data-tone=warn] { color: var(--warn); }
+  #link[data-tone=bad] { color: var(--bad); }
+  #version { margin-left: auto; color: var(--muted); font-size: 0.875rem; }
+
+  main {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px;
+    max-width: 1080px; margin: 0 auto; padding: 16px 24px 56px; align-items: start;
+  }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; gap: 28px; } }
+  @media (min-width: 821px) { #now { position: sticky; top: 16px; } }
+
+  h2 { margin: 0 0 12px; font-size: 1.0625rem; font-weight: 650; }
+  p.note { margin: 6px 0 0; color: var(--muted); font-size: 0.875rem; max-width: 60ch; }
+
+  /* The live preview: the one dark object on the page. */
+  #card {
+    background: var(--card); color: var(--card-ink);
+    border-radius: 14px; padding: 16px 18px 18px;
+    box-shadow: 0 18px 40px -18px rgba(15, 26, 58, 0.55);
+  }
+  #card-kind { font-size: 0.8125rem; font-weight: 650; color: var(--card-muted); }
+  #card-body { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+  #cover {
+    flex: none; width: 84px; height: 84px; border-radius: 12px; overflow: hidden;
+    display: grid; place-items: center;
+    background: #33364a; color: var(--card-muted); font-size: 2rem; font-weight: 700;
+  }
+  #cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #card-text { min-width: 0; }
+  #card-name { font-weight: 700; overflow-wrap: anywhere; }
+  #card-details, #card-state { color: var(--card-muted); font-size: 0.875rem; overflow-wrap: anywhere; }
+  #card-timer { color: var(--timer); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+  #card-empty { color: var(--card-muted); margin: 8px 0 0; }
+  [hidden] { display: none !important; }
+
+  #detected { margin: 12px 2px 28px; color: var(--muted); font-size: 0.875rem; }
+
+  pre#log {
+    margin: 0; padding: 12px 14px; height: 220px; overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    font: 12.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+
+  form { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 22px 22px; }
+  fieldset { border: 0; margin: 0; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  legend { padding: 0; font-size: 1.0625rem; font-weight: 650; }
+  label { display: block; margin-top: 14px; font-weight: 600; font-size: 0.9375rem; }
+  input[type=text], input[type=password], input[type=number] {
+    display: block; width: 100%; margin-top: 6px; padding: 9px 11px;
+    font: inherit; color: var(--ink); background: #f8f9fc;
+    border: 1px solid #b9c2d8; border-radius: 8px;
+  }
+  input[type=number] { max-width: 9rem; }
+  input:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 3px solid rgba(0, 87, 224, 0.35); outline-offset: 2px; border-color: var(--blue);
+  }
+  label.check { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  label.check input { width: 18px; height: 18px; accent-color: var(--blue); }
+  code { font: 0.875em ui-monospace, Consolas, monospace; background: #e8ecf5; padding: 1px 5px; border-radius: 4px; }
+  details { padding: 16px 0 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  .actions { display: flex; align-items: center; gap: 16px; margin-top: 22px; }
+  button {
+    font: inherit; font-weight: 650; color: #fff; background: var(--blue);
+    border: 0; border-radius: 999px; padding: 10px 22px; cursor: pointer;
+  }
+  button:hover { background: var(--blue-ink); }
+  button:disabled { opacity: 0.6; cursor: default; }
+  #result { font-size: 0.9375rem; }
+  #result[data-tone=ok] { color: var(--ok); }
+  #result[data-tone=bad] { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>PS5 Discord RPC</h1>
+  <span id="link" data-tone="warn" role="status">Loading</span>
+  <span id="version"></span>
+</header>
+
+<main>
+  <section id="now">
+    <h2>On your Discord profile right now</h2>
+    <div id="card">
+      <div id="card-kind">Playing</div>
+      <div id="card-body">
+        <div id="cover"></div>
+        <div id="card-text">
+          <div id="card-name"></div>
+          <div id="card-details"></div>
+          <div id="card-state"></div>
+          <div id="card-timer"></div>
+        </div>
+      </div>
+      <p id="card-empty" hidden>Nothing is shown while no game is running.</p>
+    </div>
+    <p id="detected"></p>
+
+    <h2>Recent activity</h2>
+    <pre id="log" tabindex="0" aria-label="Recent log lines">Loading</pre>
+  </section>
+
+  <form id="settings" autocomplete="off">
+    <fieldset>
+      <legend>Discord account</legend>
+      <label for="discord_token">Token</label>
+      <input id="discord_token" type="password" spellcheck="false" autocomplete="new-password">
+      <p class="note" id="token-note"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>What the card says</legend>
+      <label for="details_text">First line</label>
+      <input id="details_text" type="text" maxlength="120">
+      <label for="state_text">Second line</label>
+      <input id="state_text" type="text" maxlength="120">
+      <p class="note">You can use <code>{game}</code>, <code>{title_id}</code>, <code>{platform}</code> and
+        <code>{edition}</code> (PS5 or PS4). Leave a line empty to hide it.</p>
+      <label for="idle_status">On the Home Screen</label>
+      <input id="idle_status" type="text" maxlength="120">
+      <p class="note">Leave empty to show nothing while no game is running.</p>
+      <label class="check"><input id="show_cover_art" type="checkbox"> Show the game's cover art</label>
+      <label class="check"><input id="show_elapsed_time" type="checkbox"> Show how long you have been playing</label>
+    </fieldset>
+
+    <details>
+      <summary>Advanced</summary>
+      <label for="poll_interval_sec">Check for a new game every (seconds)</label>
+      <input id="poll_interval_sec" type="number" min="1" max="3600" step="1">
+      <label for="application_id">Discord application ID</label>
+      <input id="application_id" type="text" inputmode="numeric" maxlength="22">
+      <p class="note">The application the card belongs to. Its icon is used as the small badge.
+        Leave empty to use PlayStation Network.</p>
+      <label class="check"><input id="cover_art_public_dns" type="checkbox"> Find cover art even if the console's DNS blocks PlayStation servers</label>
+      <p class="note">DNS filters such as NanoDNS block Sony's domains. With this on, the cover lookup asks a public
+        DNS server for the address of the PlayStation server it needs. Nothing else goes around the filter.</p>
+    </details>
+
+    <div class="actions">
+      <button id="save" type="submit">Save changes</button>
+      <span id="result" role="status"></span>
+    </div>
+  </form>
+</main>
+
+<script>
+(function () {
+  var LINKS = {
+    starting:       ["Starting", "warn"],
+    needs_token:    ["Add your Discord token to begin", "warn"],
+    connecting:     ["Connecting to Discord", "warn"],
+    connected:      ["Connected to Discord", "ok"],
+    reconnecting:   ["Connection lost, trying again", "warn"],
+    token_rejected: ["Discord rejected the token", "bad"]
+  };
+  var TEXT_FIELDS = ["details_text", "state_text", "idle_status", "application_id"];
+  var FLAG_FIELDS = ["show_cover_art", "show_elapsed_time", "cover_art_public_dns"];
+
+  var form = document.getElementById("settings");
+  var formIsDirty = false;
+  var formIsFilled = false;
+  var card = null;
+  var clockOffsetMs = 0;
+
+  function el(id) { return document.getElementById(id); }
+  function setText(id, text) { el(id).textContent = text || ""; el(id).hidden = !text; }
+
+  function showLink(state) {
+    var link = LINKS[state] || LINKS.starting;
+    el("link").textContent = link[0];
+    el("link").dataset.tone = link[1];
+  }
+
+  function showCover(url, name) {
+    var cover = el("cover");
+    var current = cover.dataset.url || "";
+    if (current === url && cover.dataset.name === name) { return; }
+    cover.dataset.url = url;
+    cover.dataset.name = name;
+    cover.textContent = "";
+    if (url) {
+      var image = new Image();
+      image.alt = "";
+      image.src = url;
+      image.onerror = function () { cover.textContent = name.charAt(0); };
+      cover.appendChild(image);
+    } else {
+      cover.textContent = name.charAt(0);
+    }
+  }
+
+  function showTimer() {
+    if (!card || !card.visible || !card.has_timer) { setText("card-timer", ""); return; }
+    var seconds = Math.max(0, Math.floor((Date.now() + clockOffsetMs - card.started_at_ms) / 1000));
+    var hours = Math.floor(seconds / 3600);
+    var minutes = Math.floor(seconds % 3600 / 60);
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    setText("card-timer", (hours ? hours + ":" + two(minutes) : minutes) + ":" + two(seconds % 60));
+  }
+
+  function showCard(status) {
+    card = status.card;
+    clockOffsetMs = status.now_ms - Date.now();
+    el("card-body").hidden = !card.visible;
+    el("card-kind").hidden = !card.visible;
+    el("card-empty").hidden = card.visible;
+    if (card.visible) {
+      setText("card-name", card.name);
+      setText("card-details", card.details);
+      setText("card-state", card.state);
+      showCover(card.cover_url, card.name);
+    }
+    showTimer();
+    el("detected").textContent = status.is_playing
+      ? "Detected game " + status.title_id + "."
+      : "No game is running on the console.";
+  }
+
+  function fillForm(settings) {
+    TEXT_FIELDS.forEach(function (id) { el(id).value = settings[id]; });
+    FLAG_FIELDS.forEach(function (id) { el(id).checked = settings[id]; });
+    el("poll_interval_sec").value = settings.poll_interval_sec;
+    el("discord_token").value = "";
+    el("discord_token").placeholder = settings.has_token ? "Leave empty to keep the saved token" : "Paste your token";
+    el("token-note").textContent = settings.has_token
+      ? "A token ending in " + settings.token_hint + " is saved on the console. It is never sent back to this page."
+      : "No token is saved yet. The daemon starts as soon as you save one.";
+    formIsFilled = true;
+  }
+
+  function refresh() {
+    fetch("/api/status").then(function (response) { return response.json(); }).then(function (status) {
+      showLink(status.link);
+      el("version").textContent = "Version " + status.version;
+      showCard(status);
+      if (!formIsFilled || !formIsDirty) { fillForm(status.settings); }
+    }).catch(function () {
+      el("link").textContent = "Cannot reach the console";
+      el("link").dataset.tone = "bad";
+    });
+  }
+
+  function refreshLog() {
+    fetch("/api/log").then(function (response) { return response.text(); }).then(function (text) {
+      var log = el("log");
+      var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+      log.textContent = text || "Nothing logged yet.";
+      if (atBottom) { log.scrollTop = log.scrollHeight; }
+    }).catch(function () {});
+  }
+
+  function showResult(text, tone) {
+    el("result").textContent = text;
+    el("result").dataset.tone = tone;
+  }
+
+  form.addEventListener("input", function () { formIsDirty = true; showResult("", ""); });
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var changes = { discord_token: el("discord_token").value,
+                    poll_interval_sec: parseInt(el("poll_interval_sec").value, 10) || 0 };
+    TEXT_FIELDS.forEach(function (id) { changes[id] = el(id).value; });
+    FLAG_FIELDS.forEach(function (id) { changes[id] = el(id).checked; });
+
+    el("save").disabled = true;
+    fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+                             body: JSON.stringify(changes) })
+      .then(function (response) { return response.json().then(function (body) { return [response.ok, body]; }); })
+      .then(function (result) {
+        if (result[0]) {
+          formIsDirty = false;
+          showResult("Saved", "ok");
+          refresh();
+        } else {
+          showResult(result[1].error || "The settings were not saved.", "bad");
+        }
+      })
+      .catch(function () { showResult("Cannot reach the console. Nothing was saved.", "bad"); })
+      .then(function () { el("save").disabled = false; });
+  });
+
+  refresh();
+  refreshLog();
+  setInterval(refresh, 3000);
+  setInterval(refreshLog, 5000);
+  setInterval(showTimer, 1000);
+})();
+</script>
+</body>
+</html>

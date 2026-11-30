@@ -1,0 +1,151 @@
+# ps5-discord-rpc
+
+A standalone background payload for jailbroken PS5 consoles that shows the
+game you are playing on your Discord profile, with cover art. It talks to
+Discord directly from the console: no PC bridge, no companion app. Settings
+live on a small web page served by the console itself.
+
+Built against [ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk)
+v0.50. Targets firmware 13.60.
+
+> **Account risk.** The daemon logs in to the Discord Gateway with your own
+> user token. Discord's terms of service do not allow automated use of user
+> accounts, and accounts doing so can be suspended. The token is stored in
+> plain text on the console. Use an account you can afford to lose.
+
+## Setup
+
+1. Send `ps5-discord-rpc.elf` to the console's ELF loader (port 9021), or
+   install it through PS5 Payload Manager using `repo.json`.
+2. A toast shows the control panel address, e.g. `http://192.168.1.50:9480`.
+   Open it in a browser on any device on your network.
+3. Paste your Discord token and save. The daemon connects straight away.
+
+Sending the payload a second time does nothing: the copy that is already
+running keeps going.
+
+## The control panel
+
+- **Live preview** of the card on your Discord profile, with a running timer.
+- **Connection status** and the most recent log lines.
+- **Settings**, applied the moment you save them, without a restart.
+
+The panel has no password. Anyone on your home network can open it and change
+the settings; the saved token is never sent back to the browser.
+
+## What the card shows
+
+| Part | Source |
+| --- | --- |
+| Title | The game's name from `param.json` (PS5) or `param.sfo` (PS4). |
+| Cover | PlayStation Store art for PS5 titles, Sony's title database for PS4 titles. |
+| Badge | The icon of the Discord application (PlayStation Network by default). |
+| First and second line | Your own text, see below. |
+| Timer | Time since the game started. |
+
+The two text lines accept placeholders:
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{game}` | The game's name |
+| `{title_id}` | For example `PPSA01234` |
+| `{platform}` | `PlayStation 5` |
+| `{edition}` | `PS5` or `PS4`, depending on the game |
+
+### Cover art and DNS filters
+
+Many jailbroken consoles run a DNS filter such as NanoDNS that blocks Sony's
+domains, and the cover lookup needs one PlayStation server
+(`tmdb.np.dl.playstation.net` for PS4 titles, `store.playstation.com` for PS5
+titles). When the console's DNS has no usable address for that server, the
+daemon asks a public DNS server (1.1.1.1, then 8.8.8.8) for it instead and
+notes this in the log. Only the cover lookup does this; the request is a plain
+anonymous download and the connection is still verified by TLS. Turn it off
+with "Find cover art even if the console's DNS blocks PlayStation servers" in
+the panel's Advanced section, or `cover_art_public_dns=0`; covers are then
+simply left out when the lookup is blocked.
+
+If Discord drops the connection right after a detailed card twice in a row,
+the daemon falls back to the plain card (title and timer) and says so in the
+log. Saving the settings gives the detailed card another try.
+
+## config.ini
+
+Everything in the panel is stored in `/data/ps5-discord-rpc/config.ini`, which
+can also be edited by hand. Hand edits take effect the next time the payload
+starts, which means after the console restarts.
+
+```ini
+discord_token=YOUR_TOKEN_HERE
+discord_application_id=1008890872156405890
+poll_interval_sec=5
+show_elapsed_time=1
+show_cover_art=1
+cover_art_public_dns=1
+idle_status=PS5 Home Screen
+details_text=Playing on {platform}
+state_text=
+web_port=9480
+```
+
+`idle_status` is shown when no game is running; leave it empty to show nothing.
+`web_port` is the only setting that is not in the panel.
+
+Events and errors are written to `/data/ps5-discord-rpc/rpc.log` (rotated to
+`rpc.log.1` at 256 KB).
+
+## Building
+
+```sh
+./build.sh            # Docker, or a local SDK if PS5_PAYLOAD_SDK is set
+make check            # host-side unit tests
+make test PS5_HOST=192.168.1.50
+```
+
+Mbed TLS 3.6.4 is downloaded (checksum-verified) and compiled into the
+payload, because the SDK does not ship a TLS library. Pushing a `v*` tag makes
+the GitHub workflow publish the `.elf` and a stamped `repo.json` as a release.
+
+## How the code is organised
+
+Each directory under `src/` is one concern of the daemon, named for what it
+does. Directories hold files only, and files include each other by full path
+(`#include "game_detection/title_id.h"`).
+
+| Directory | Responsibility |
+| --- | --- |
+| `daemon/` | Entry point and the main loop that ties the others together. |
+| `control_panel/` | The web page and its small HTTP server. |
+| `presence_card/` | What the card says: text lines, artwork, plain-card fallback. |
+| `game_watch/` | Noticing when the running game changes. |
+| `game_detection/` | Which title ID is running right now. |
+| `game_metadata/` | Turning a title ID into a game name. |
+| `game_artwork/` | Finding a public cover image for a title. |
+| `discord_gateway/` | The Gateway session: Hello, Identify, heartbeat, presence, backoff. |
+| `discord_api/` | Discord REST calls: image registration, application icon. |
+| `runtime_state/` | Live settings and status shared by the daemon and the panel. |
+| `config/` | Reading and writing `config.ini`. |
+| `websocket/` | RFC 6455 handshake, frames and message reassembly. |
+| `http_client/` | One-shot HTTPS requests. |
+| `dns/` | Asking a public DNS server directly when the console's DNS blocks a host. |
+| `tls/` | Verified TLS connection (Mbed TLS) and the trusted root certificates. |
+| `json/` | Minimal JSON reading and writing. |
+| `journal/` | The rotating log file. |
+| `toast/` | PS5 toast notifications. |
+| `storage/` | The data directory and whole-file reads. |
+| `clock/` | Monotonic time, wall-clock time and sleeping. |
+
+`daemon` and `control_panel` sit at the top and only meet through
+`runtime_state`. Below them, dependencies point one way:
+`presence_card` → `game_artwork` / `discord_api` → `http_client` → `tls`, and
+`discord_gateway` → `websocket` → `tls`.
+
+## Known limits
+
+- A game that is suspended in the background (PS button pressed) still counts
+  as running, as it does on PSN.
+- Cover art depends on Sony's public servers having an image for the title;
+  homebrew and some regional releases have none, and then only the badge shows.
+- `tls/trust_anchors.c` embeds the root certificates that Discord and the
+  PlayStation servers chain to today. If one of them moves to a different
+  certificate authority, regenerate it with `tools/generate_trust_anchors.sh`.

@@ -1,0 +1,76 @@
+#include "control_panel/panel_routes.h"
+
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "control_panel/panel_page.h"
+#include "control_panel/panel_settings.h"
+#include "control_panel/panel_status.h"
+#include "journal/journal.h"
+#include "json/json_writer.h"
+
+#define STATUS_CAPACITY 4096
+#define LOG_CAPACITY 8192
+
+static bool is(const panel_request *request, const char *method,
+               const char *path) {
+  return strcmp(request->method, method) == 0 &&
+         strcmp(request->path, path) == 0;
+}
+
+static void serve_page(int client) {
+  panel_respond(client, 200, "text/html; charset=utf-8", panel_page,
+                panel_page_size());
+}
+
+static void serve_status(int client) {
+  char json[STATUS_CAPACITY];
+  if (panel_status_write(json, sizeof(json))) {
+    panel_respond_json(client, 200, json);
+  } else {
+    panel_respond_json(client, 500, "{\"error\":\"Status is too large.\"}");
+  }
+}
+
+static void serve_log(int client) {
+  char *text = malloc(LOG_CAPACITY);
+  if (!text) {
+    panel_respond_json(client, 500, "{\"error\":\"Out of memory.\"}");
+    return;
+  }
+
+  size_t length = journal_read_recent(text, LOG_CAPACITY);
+  panel_respond(client, 200, "text/plain; charset=utf-8", text, length);
+  free(text);
+}
+
+static void save_settings(int client, const panel_request *request) {
+  const char *problem = NULL;
+  if (panel_settings_apply(request->body, request->body_length, &problem)) {
+    panel_respond_json(client, 200, "{\"saved\":true}");
+    return;
+  }
+
+  char body[256];
+  json_writer json;
+  json_writer_init(&json, body, sizeof(body));
+  json_write(&json, "{\"error\":");
+  json_write_string(&json, problem);
+  json_write(&json, "}");
+  panel_respond_json(client, 400, body);
+}
+
+void panel_routes_handle(int client, const panel_request *request) {
+  if (is(request, "GET", "/")) {
+    serve_page(client);
+  } else if (is(request, "GET", "/api/status")) {
+    serve_status(client);
+  } else if (is(request, "GET", "/api/log")) {
+    serve_log(client);
+  } else if (is(request, "POST", "/api/settings")) {
+    save_settings(client, request);
+  } else {
+    panel_respond_json(client, 404, "{\"error\":\"Not found.\"}");
+  }
+}
