@@ -71,24 +71,6 @@ bool json_array_first(json_slice array, json_slice *element) {
   return true;
 }
 
-bool json_array_next(json_slice array, json_slice previous,
-                     json_slice *element) {
-  const char *comma = json_skip_whitespace(previous.end, array.end);
-  if (!comma || *comma != ',') {
-    return false;
-  }
-
-  const char *start = json_skip_whitespace(comma + 1, array.end);
-  const char *end = start ? json_skip_value(start, array.end) : NULL;
-  if (!end) {
-    return false;
-  }
-
-  element->start = start;
-  element->end = end;
-  return true;
-}
-
 static bool slice_equals(json_slice value, const char *text) {
   size_t length = (size_t)(value.end - value.start);
   return strlen(text) == length && memcmp(value.start, text, length) == 0;

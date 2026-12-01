@@ -55,10 +55,12 @@ the settings; the saved token is never sent back to the browser.
 
 These take effect at once and survive a restart.
 
-- **Show another game.** Search the PlayStation Store by name and press
-  **Show**: your profile shows that game, with its cover and a timer that
-  starts when you pick it, whatever is really running. You can also show any
-  text exactly as typed, without a cover. **Show the real game** ends it.
+- **Show another game.** Type a name and, if you want a cover, the game's
+  title ID (for example `PPSA04610` for a PS5 game or `CUSA07408` for a PS4
+  one), then press **Show on my profile**. Your profile shows that name
+  exactly as typed, with a timer that starts when you pick it, whatever is
+  really running. The cover is looked up by the title ID, the same way as for
+  a running game. **Show the real game** ends it.
 - **Played on this console.** The games the payload has seen running, with the
   time played in each, most recent first. **Show** puts one on your profile.
   The time only counts while the payload is running and connected.
@@ -66,9 +68,7 @@ These take effect at once and survive a restart.
   Home Screen text instead.
 - **Pause sharing.** Your profile shows nothing until you resume.
 
-The search asks the US PlayStation Store and lists PS4 and PS5 games. It goes
-through the console, so it follows the same DNS setting as cover art (see
-below). The play history is kept in `/data/ps5-discord-rpc/history.tsv`.
+The play history is kept in `/data/ps5-discord-rpc/history.tsv`.
 
 ## What the card shows
 
@@ -192,7 +192,6 @@ does. Directories hold files only, and files include each other by full path
 | `game_detection/` | Which title ID is running right now. |
 | `game_metadata/` | Turning a title ID into a game name. |
 | `game_artwork/` | Finding a public cover image for a title. |
-| `game_search/` | Searching the PlayStation Store for games by name. |
 | `shown_game/` | Which game the card is about: the running one, a picked one, or none for a hidden game. |
 | `play_history/` | Which games were played here and for how long. |
 | `discord_gateway/` | The Gateway session: Hello, Identify, heartbeat, presence, backoff. |

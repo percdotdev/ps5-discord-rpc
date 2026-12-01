@@ -105,7 +105,11 @@
 
   #side { min-width: 0; }
   #games { margin-bottom: 32px; }
-  #games h2 { margin: 24px 0 4px; }
+  #games h2 { margin: 32px 0 4px; }
+  #games h2:first-child { margin: 0 0 12px; }
+  #games .actions { padding-top: 16px; }
+  #pick-id { max-width: 160px; font-family: var(--mono); text-transform: uppercase; }
+  #pick-note { color: var(--bad); font-size: 14px; }
   .games { list-style: none; margin: 8px 0 0; padding: 0; }
   .games li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .thumb {
@@ -118,8 +122,6 @@
   .game-name { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
   .game-meta { color: var(--text-3); font: 12px/16px var(--mono); font-variant-numeric: tabular-nums; }
   .games li.unshown .game-name { color: var(--text-3); }
-  #search-note { margin: 12px 0 0; color: var(--text-3); font-size: 13px; line-height: 20px; }
-  #search-note[data-tone=bad] { color: var(--bad); }
 
   dl { margin: 16px 0 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   dt { color: var(--text-3); font-size: 12px; line-height: 16px; }
@@ -270,11 +272,21 @@
 
   <div id="side">
   <section id="games">
-    <label for="game-search">Show another game</label>
-    <input id="game-search" type="text" maxlength="80" placeholder="Search PlayStation games" autocomplete="off" spellcheck="false">
-    <p class="hint">Pick a game and your profile shows it in place of what is running, until you switch back.</p>
-    <ul id="search-results" class="games" hidden></ul>
-    <p id="search-note" role="status" hidden></p>
+    <h2>Show another game</h2>
+    <div class="field">
+      <label for="pick-name">Name</label>
+      <input id="pick-name" type="text" maxlength="120" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="pick-id">Title ID</label>
+      <input id="pick-id" type="text" maxlength="9" autocomplete="off" spellcheck="false">
+      <p class="hint">The game's code, such as PPSA04610 for a PS5 game or CUSA07408 for a PS4 one. The cover is
+        looked up by it. Leave it empty to show the name alone.</p>
+    </div>
+    <div class="actions">
+      <button id="pick-show" type="button">Show on my profile</button>
+      <span id="pick-note" role="status"></span>
+    </div>
     <h2 id="played-title" hidden>Played on this console</h2>
     <ul id="played" class="games" hidden></ul>
   </section>
@@ -370,8 +382,6 @@
   var clockOffsetMs = 0;
   var logText = "";
   var loadedVersion = "";
-  var searchCount = 0;
-  var searchTimer = 0;
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text || ""; el(id).hidden = !text; }
@@ -550,48 +560,23 @@
   }
 
   function pick(game) {
-    el("game-search").value = "";
-    showSearch([], "");
-    changeCard({ picked_name: game.name, picked_title_id: game.title_id }).catch(function (problem) {
-      showSearch([], problem.message, "bad");
+    el("pick-note").textContent = "";
+    return changeCard({ picked_name: game.name, picked_title_id: game.title_id }).catch(function (problem) {
+      el("pick-note").textContent = problem.message || "Cannot reach the console";
     });
   }
 
-  function showSearch(rows, note, tone) {
-    var list = el("search-results");
-    list.textContent = "";
-    rows.forEach(function (row) { list.appendChild(row); });
-    list.hidden = !rows.length;
-    el("search-note").textContent = note;
-    el("search-note").hidden = !note;
-    el("search-note").dataset.tone = tone || "";
-  }
-
-  /* Whatever was typed can always be shown as it is, found in the store or not. */
-  function typedRow(text) {
-    var game = { name: text, title_id: "" };
-    return gameRow(game, "As typed, without a cover", [quietButton("Show", function () { pick(game); })]);
-  }
-
-  function search() {
-    var text = el("game-search").value.trim();
-    var asked = ++searchCount;
-    if (text.length < 2) { showSearch([], ""); return; }
-    showSearch([typedRow(text)], "Searching the PlayStation Store");
-
-    fetch("/api/games/search?q=" + encodeURIComponent(text))
-      .then(function (response) { return response.json().then(function (body) { return [response.ok, body]; }); })
-      .then(function (result) {
-        if (asked !== searchCount) { return; }
-        if (!result[0]) { showSearch([typedRow(text)], result[1].error || "The search failed", "bad"); return; }
-        var rows = result[1].games.map(function (game) {
-          return gameRow(game, game.title_id, [quietButton("Show", function () { pick(game); })]);
-        });
-        showSearch([typedRow(text)].concat(rows), rows.length ? "" : "No PlayStation game has that name");
-      })
-      .catch(function () {
-        if (asked === searchCount) { showSearch([typedRow(text)], "Cannot reach the console", "bad"); }
-      });
+  /* The name is shown exactly as typed; the title ID only finds the cover. */
+  function pickTyped() {
+    var game = { name: el("pick-name").value.trim(), title_id: el("pick-id").value.trim().toUpperCase() };
+    if (!game.name) { el("pick-note").textContent = "Type the name to show"; return; }
+    if (game.title_id && !/^[A-Z]{4}\d{5}$/.test(game.title_id)) {
+      el("pick-note").textContent = "A title ID is four letters and five digits";
+      return;
+    }
+    pick(game).then(function () {
+      if (!el("pick-note").textContent) { el("pick-name").value = el("pick-id").value = ""; }
+    });
   }
 
   function playedFor(seconds) {
@@ -743,10 +728,10 @@
     changeCard({ picked_name: "", picked_title_id: "" }).catch(function () {});
   });
 
-  /* Search once the typing pauses, so the console is not asked for every letter. */
-  el("game-search").addEventListener("input", function () {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(search, 400);
+  el("pick-show").addEventListener("click", pickTyped);
+  ["pick-name", "pick-id"].forEach(function (id) {
+    el(id).addEventListener("keydown", function (event) { if (event.key === "Enter") { pickTyped(); } });
+    el(id).addEventListener("input", function () { el("pick-note").textContent = ""; });
   });
 
   form.addEventListener("input", function () {

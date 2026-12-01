@@ -110,8 +110,6 @@ void panel_routes_handle(int client, const panel_request *request) {
     save_settings(client, request);
   } else if (is(request, "POST", "/api/card")) {
     save_card_choice(client, request);
-  } else if (is(request, "GET", "/api/games/search")) {
-    panel_games_search(client, request->query);
   } else if (is(request, "GET", "/api/games/played")) {
     panel_games_played(client);
   } else if (is(request, "POST", "/api/update/check")) {

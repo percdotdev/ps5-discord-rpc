@@ -32,7 +32,5 @@ void test_presence_card(void);
 void test_dns(void);
 void test_http_client(void);
 void test_self_update(void);
-void test_game_search(void);
 void test_play_history(void);
 void test_shown_game_choice(void);
-void test_control_panel(void);

@@ -65,54 +65,44 @@ static size_t read_available(tls_stream *stream, char *buffer,
   return length;
 }
 
-/* Splits a raw response into status and body. Returns the body length. */
-static long parse_response(char *raw, size_t length, int *status, char *body,
-                           size_t capacity) {
+static int parse_response(char *raw, size_t length, https_response *response) {
   raw[length] = '\0';
 
-  if (sscanf(raw, "HTTP/%*d.%*d %d", status) != 1) {
+  if (sscanf(raw, "HTTP/%*d.%*d %d", &response->status) != 1) {
     return -1;
   }
 
-  size_t body_length = 0;
-  const char *received = strstr(raw, "\r\n\r\n");
-  if (received) {
-    received += 4;
-    body_length = length - (size_t)(received - raw);
-    if (body_length >= capacity) {
-      body_length = capacity - 1;
+  const char *body = strstr(raw, "\r\n\r\n");
+  if (body) {
+    body += 4;
+    response->body_length = length - (size_t)(body - raw);
+    if (response->body_length >= sizeof(response->body)) {
+      response->body_length = sizeof(response->body) - 1;
     }
-    memcpy(body, received, body_length);
+    memcpy(response->body, body, response->body_length);
   }
-  body[body_length] = '\0';
-  return (long)body_length;
-}
-
-long https_request_fetch(const https_request *request, int *status, char *body,
-                         size_t capacity) {
-  size_t raw_capacity = MAX_HEADER_BYTES + capacity;
-  char *raw = malloc(raw_capacity + 1);
-  tls_stream *stream =
-      raw ? tls_stream_connect(request->host, HTTPS_PORT, request->dns) : NULL;
-  long body_length = -1;
-
-  *status = 0;
-  body[0] = '\0';
-
-  if (stream && send_request(stream, request) == 0) {
-    size_t length = read_available(stream, raw, raw_capacity);
-    body_length = parse_response(raw, length, status, body, capacity);
-  }
-
-  tls_stream_close(stream);
-  free(raw);
-  return body_length;
+  response->body[response->body_length] = '\0';
+  return 0;
 }
 
 int https_request_send(const https_request *request,
                        https_response *response) {
-  long length = https_request_fetch(request, &response->status, response->body,
-                                    sizeof(response->body));
-  response->body_length = length < 0 ? 0 : (size_t)length;
-  return length < 0 ? -1 : 0;
+  size_t capacity = MAX_HEADER_BYTES + sizeof(response->body);
+  char *raw = malloc(capacity + 1);
+  tls_stream *stream = raw ? tls_stream_connect(request->host, HTTPS_PORT, request->dns)
+                           : NULL;
+  int result = -1;
+
+  response->status = 0;
+  response->body_length = 0;
+  response->body[0] = '\0';
+
+  if (stream && send_request(stream, request) == 0) {
+    size_t length = read_available(stream, raw, capacity);
+    result = parse_response(raw, length, response);
+  }
+
+  tls_stream_close(stream);
+  free(raw);
+  return result;
 }
