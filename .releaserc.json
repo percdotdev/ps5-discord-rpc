@@ -6,7 +6,10 @@
     "@semantic-release/release-notes-generator",
     [
       "@semantic-release/exec",
-      { "prepareCmd": "bash tools/build_release.sh ${nextRelease.version}" }
+      {
+        "prepareCmd": "bash tools/build_release.sh ${nextRelease.version}",
+        "successCmd": "bash tools/commit_repo_manifest.sh ${nextRelease.version}"
+      }
     ],
     [
       "@semantic-release/github",

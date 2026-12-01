@@ -165,10 +165,9 @@ since the last tag, picks the next version and writes the release notes:
 When a push contains a `fix:` or `feat:`, the workflow builds the payload with
 the new version, tags it, and publishes the GitHub release with the `.elf`, a
 `repo.json` stamped with the version and the build's checksum, and
-`icons.json`. There is no release pull request and nothing is committed back:
-the version exists only in the tag and in the built files. A build made any
-other way reports its version as `dev`, and the `repo.json` in the repository
-is the template for the stamped one.
+`icons.json`. There is no release pull request. The one thing committed back
+is the stamped `repo.json`, so the copy in the repository always matches the
+latest release. A build made any other way reports its version as `dev`.
 
 A commit that does not follow the convention does not cause a release.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints repo.json stamped with a release build's version, checksum and date.
-# The copy in the repository is the template; releases carry the stamped one.
+# The release carries the stamped copy, and it is committed back afterwards.
 #
 # Usage: tools/stamp_repo_manifest.sh <path-to-elf> <version> > stamped.json
 set -euo pipefail
