@@ -14,7 +14,7 @@ url="https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${version}/${
 mkdir -p "$destination"
 cd "$destination"
 
-curl --fail --location --silent --show-error --output "$archive" "$url"
+curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --output "$archive" "$url"
 echo "${sha256}  ${archive}" | sha256sum --check --quiet
 
 # Only the library sources and headers are needed.
