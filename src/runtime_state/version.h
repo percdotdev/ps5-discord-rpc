@@ -1,4 +1,7 @@
 #pragma once
 
-/* Set by the release workflow (release-please); do not edit by hand. */
-#define DAEMON_VERSION "0.3.0" /* x-release-please-version */
+/* The release workflow passes the real version to the compiler
+ * (make DAEMON_VERSION=x.y.z); any other build calls itself "dev". */
+#ifndef DAEMON_VERSION
+#define DAEMON_VERSION "dev"
+#endif

@@ -29,6 +29,11 @@ MBEDTLS_OBJECTS := $(MBEDTLS_SOURCES:$(MBEDTLS_DIR)/library/%.c=$(BUILD_DIR)/mbe
 
 CPPFLAGS := -Isrc -I$(MBEDTLS_DIR)/include \
             -DMBEDTLS_USER_CONFIG_FILE='"tls/mbedtls_user_config.h"'
+
+# Releases pass the version in; see src/runtime_state/version.h.
+ifdef DAEMON_VERSION
+CPPFLAGS += -DDAEMON_VERSION='"$(DAEMON_VERSION)"'
+endif
 CFLAGS   := -O2 -g -std=gnu11
 WARNINGS := -Wall -Wextra -Werror
 LDLIBS   := -lSceSystemService -lpthread

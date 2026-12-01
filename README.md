@@ -124,26 +124,27 @@ payload, because the SDK does not ship a TLS library.
 
 ## Releasing
 
-Releases are made by [release-please](https://github.com/googleapis/release-please).
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/),
-and they decide the next version and write the release notes:
+Releases are automatic. Every push to `main` runs
+[semantic-release](https://github.com/semantic-release/semantic-release),
+which reads the [Conventional Commits](https://www.conventionalcommits.org/)
+since the last tag, picks the next version and writes the release notes:
 
 | Commit | Example | Version |
 | --- | --- | --- |
 | `fix:` | `fix: keep the timer right after a reconnect` | patch, 0.3.0 → 0.3.1 |
 | `feat:` | `feat: show the PS4 edition on the card` | minor, 0.3.0 → 0.4.0 |
-| `feat!:` or `fix!:` | `feat!: rename the config keys` | minor before 1.0.0, major after |
-| `docs:`, `ci:`, `chore:`, `refactor:`, `test:` | | no release, not in the notes |
+| `feat!:` or `fix!:` | `feat!: rename the config keys` | major, 0.3.0 → 1.0.0 |
+| `docs:`, `ci:`, `chore:`, `refactor:`, `test:` | | no release |
 
-Every push to `main` updates a pull request named `chore(main): release x.y.z`
-with the version bump and the changelog. Merging it tags the version and
-publishes the GitHub release with the `.elf`, a `repo.json` stamped with the
-build's checksum, and `icons.json`. The version in `src/runtime_state/version.h`
-and `repo.json` is written by that pull request; do not edit it by hand.
+When a push contains a `fix:` or `feat:`, the workflow builds the payload with
+the new version, tags it, and publishes the GitHub release with the `.elf`, a
+`repo.json` stamped with the version and the build's checksum, and
+`icons.json`. There is no release pull request and nothing is committed back:
+the version exists only in the tag and in the built files. A build made any
+other way reports its version as `dev`, and the `repo.json` in the repository
+is the template for the stamped one.
 
-A commit that does not follow the convention is left out of the notes and does
-not cause a release. To force a version, put `Release-As: 1.0.0` in a commit
-body.
+A commit that does not follow the convention does not cause a release.
 
 The icon lives in `assets/` (`icon.svg` is the source, `icon0.png` is what
 payload catalogues pick up). After changing it, run
