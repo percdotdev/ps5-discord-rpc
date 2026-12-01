@@ -59,6 +59,14 @@ TEST_SOURCES := $(wildcard tests/*.c) \
                 src/http_client/http_date.c \
                 src/self_update/manager_answer.c \
                 src/self_update/manager_query.c \
+                src/http_client/url_escape.c \
+                src/game_search/game_title.c \
+                src/game_search/store_search_answer.c \
+                src/play_history/play_history_table.c \
+                src/play_history/play_history_file.c \
+                src/shown_game/hidden_titles.c \
+                src/shown_game/shown_game.c \
+                src/control_panel/panel_query.c \
                 $(addprefix $(MBEDTLS_DIR)/library/, \
                     sha1.c base64.c platform_util.c constant_time.c)
 

@@ -19,10 +19,12 @@ void status_board_set_link(link_state link) {
   pthread_mutex_unlock(&board_lock);
 }
 
-void status_board_set_game(bool is_playing, const char *title_id) {
+void status_board_set_game(bool is_playing, const char *title_id,
+                           const char *name) {
   pthread_mutex_lock(&board_lock);
   board.is_playing = is_playing;
   snprintf(board.title_id, sizeof(board.title_id), "%s", title_id);
+  snprintf(board.game_name, sizeof(board.game_name), "%s", name);
   pthread_mutex_unlock(&board_lock);
 }
 

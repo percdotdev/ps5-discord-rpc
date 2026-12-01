@@ -25,3 +25,11 @@ typedef struct {
 
 /* Returns 0 once a response status was received, -1 otherwise. */
 int https_request_send(const https_request *request, https_response *response);
+
+/*
+ * For answers too large for https_response: the body goes into the
+ * caller's buffer, NUL-terminated and truncated if larger. Returns the
+ * body length, or -1 if no response status was received.
+ */
+long https_request_fetch(const https_request *request, int *status, char *body,
+                         size_t capacity);

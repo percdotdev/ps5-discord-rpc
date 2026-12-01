@@ -46,7 +46,9 @@ static bool forget_cover_of_other_game(presence_artwork *artwork,
 
 static bool resolve_cover(presence_artwork *artwork, const config *settings,
                           const game_state *game) {
-  if (!game->is_playing || artwork->cover_attempted) {
+  /* A game shown by name alone has no title ID to look a cover up by. */
+  if (!game->is_playing || game->title_id[0] == '\0' ||
+      artwork->cover_attempted) {
     return false;
   }
   artwork->cover_attempted = true;

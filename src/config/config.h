@@ -17,6 +17,10 @@ typedef struct {
   char details_text[128]; /* first line under the game name */
   char state_text[128];   /* second line under the game name */
   int web_port;           /* control panel port */
+  bool sharing_paused;    /* show nothing on the profile for now */
+  char picked_game_name[128];    /* shown instead of the running game */
+  char picked_game_title_id[16]; /* its title ID, if it is a store game */
+  char hidden_titles[256];       /* title IDs never shown, comma-separated */
 } config;
 
 typedef enum {

@@ -5,6 +5,8 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "control_panel/panel_card_choice.h"
+#include "control_panel/panel_games.h"
 #include "control_panel/panel_page.h"
 #include "control_panel/panel_settings.h"
 #include "control_panel/panel_status.h"
@@ -12,7 +14,7 @@
 #include "json/json_writer.h"
 #include "self_update/self_update.h"
 
-#define STATUS_CAPACITY 4096
+#define STATUS_CAPACITY 6144
 #define LOG_CAPACITY 8192
 
 static bool is(const panel_request *request, const char *method,
@@ -47,9 +49,9 @@ static void serve_log(int client) {
   free(text);
 }
 
-static void save_settings(int client, const panel_request *request) {
-  const char *problem = NULL;
-  if (panel_settings_apply(request->body, request->body_length, &problem)) {
+/* Answers a change request: saved, or the reason it was not. */
+static void respond_saved(int client, const char *problem) {
+  if (!problem) {
     panel_respond_json(client, 200, "{\"saved\":true}");
     return;
   }
@@ -61,6 +63,18 @@ static void save_settings(int client, const panel_request *request) {
   json_write_string(&json, problem);
   json_write(&json, "}");
   panel_respond_json(client, 400, body);
+}
+
+static void save_settings(int client, const panel_request *request) {
+  const char *problem = NULL;
+  panel_settings_apply(request->body, request->body_length, &problem);
+  respond_saved(client, problem);
+}
+
+static void save_card_choice(int client, const panel_request *request) {
+  const char *problem = NULL;
+  panel_card_choice_apply(request->body, request->body_length, &problem);
+  respond_saved(client, problem);
 }
 
 /* Both answer at once; the page follows progress through /api/status. */
@@ -94,6 +108,12 @@ void panel_routes_handle(int client, const panel_request *request) {
     serve_log(client);
   } else if (is(request, "POST", "/api/settings")) {
     save_settings(client, request);
+  } else if (is(request, "POST", "/api/card")) {
+    save_card_choice(client, request);
+  } else if (is(request, "GET", "/api/games/search")) {
+    panel_games_search(client, request->query);
+  } else if (is(request, "GET", "/api/games/played")) {
+    panel_games_played(client);
   } else if (is(request, "POST", "/api/update/check")) {
     check_for_update(client);
   } else if (is(request, "POST", "/api/update/install")) {

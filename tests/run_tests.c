@@ -17,6 +17,10 @@ int main(void) {
   test_dns();
   test_http_client();
   test_self_update();
+  test_game_search();
+  test_play_history();
+  test_shown_game_choice();
+  test_control_panel();
 
   if (failed_checks > 0) {
     printf("%d check(s) failed\n", failed_checks);

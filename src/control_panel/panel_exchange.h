@@ -6,7 +6,8 @@
 /* One HTTP request/response exchange with a browser. */
 typedef struct {
   char method[8];
-  char path[128]; /* without the query string */
+  char path[128];  /* without the query string */
+  char query[256]; /* what followed the "?", still percent-encoded */
   char body[4096];
   size_t body_length;
   bool is_from_console; /* sent from the console itself, not the network */

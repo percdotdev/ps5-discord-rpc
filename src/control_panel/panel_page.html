@@ -99,6 +99,28 @@
     color: var(--wait); font-size: 12px; line-height: 16px;
   }
 
+  /* Under the card: what was chosen in place of the plain running game. */
+  #choice { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 12px; }
+  #choice-note { margin-right: auto; color: var(--text-2); font-size: 13px; line-height: 20px; text-wrap: pretty; }
+
+  #side { min-width: 0; }
+  #games { margin-bottom: 32px; }
+  #games h2 { margin: 24px 0 4px; }
+  .games { list-style: none; margin: 8px 0 0; padding: 0; }
+  .games li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .thumb {
+    flex: none; width: 40px; height: 40px; border-radius: 8px; overflow: hidden;
+    display: grid; place-items: center; background: var(--raised);
+    color: var(--text-3); font-size: 14px; font-weight: 500;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .game-text { min-width: 0; margin-right: auto; }
+  .game-name { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+  .game-meta { color: var(--text-3); font: 12px/16px var(--mono); font-variant-numeric: tabular-nums; }
+  .games li.unshown .game-name { color: var(--text-3); }
+  #search-note { margin: 12px 0 0; color: var(--text-3); font-size: 13px; line-height: 20px; }
+  #search-note[data-tone=bad] { color: var(--bad); }
+
   dl { margin: 16px 0 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   dt { color: var(--text-3); font-size: 12px; line-height: 16px; }
   dd { margin: 4px 0 0; font: 13px/20px var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -226,6 +248,11 @@
         <p id="card-empty" hidden></p>
       </div>
     </div>
+    <div id="choice">
+      <span id="choice-note" role="status"></span>
+      <button id="unpick" class="quiet" type="button" hidden>Show the real game</button>
+      <button id="pause" class="quiet" type="button">Pause sharing</button>
+    </div>
 
     <dl>
       <div><dt>Game</dt><dd id="fact-game">None</dd></div>
@@ -239,6 +266,17 @@
       <button id="copy-log" class="quiet" type="button">Copy</button>
     </div>
     <div id="log" tabindex="0" role="log" aria-label="Recent activity"></div>
+  </section>
+
+  <div id="side">
+  <section id="games">
+    <label for="game-search">Show another game</label>
+    <input id="game-search" type="text" maxlength="80" placeholder="Search PlayStation games" autocomplete="off" spellcheck="false">
+    <p class="hint">Pick a game and your profile shows it in place of what is running, until you switch back.</p>
+    <ul id="search-results" class="games" hidden></ul>
+    <p id="search-note" role="status" hidden></p>
+    <h2 id="played-title" hidden>Played on this console</h2>
+    <ul id="played" class="games" hidden></ul>
   </section>
 
   <form id="settings" autocomplete="off">
@@ -298,6 +336,7 @@
       <span id="result" role="status"></span>
     </div>
   </form>
+  </div>
 </main>
 
 <script>
@@ -331,6 +370,8 @@
   var clockOffsetMs = 0;
   var logText = "";
   var loadedVersion = "";
+  var searchCount = 0;
+  var searchTimer = 0;
 
   function el(id) { return document.getElementById(id); }
   function setText(id, text) { el(id).textContent = text || ""; el(id).hidden = !text; }
@@ -350,26 +391,33 @@
 
   /* The same placeholders the console fills in, so the draft preview is honest. */
   function expand(line) {
-    var id = status.title_id;
+    var id = shownGame().id;
     return line.split("{game}").join(status.card.name)
                .split("{title_id}").join(id)
                .split("{platform}").join("PlayStation 5")
-               .split("{edition}").join(id.indexOf("PPSA") === 0 ? "PS5" : "PS4")
+               .split("{edition}").join(id === "" || id.indexOf("PPSA") === 0 ? "PS5" : "PS4")
                .split("{psversion}").join(status.psversion);
+  }
+
+  /* The game the card is about: a picked one, or the running one unless it is hidden. */
+  function shownGame() {
+    var choice = status.choice;
+    if (choice.picked_name) { return { playing: true, id: choice.picked_title_id }; }
+    return { playing: status.is_playing && !choice.running_is_hidden, id: status.title_id };
   }
 
   /* What the card shows: the live card, or the form's version while it has unsaved edits. */
   function cardToShow() {
     var live = status.card;
     if (!formIsDirty) { return live; }
-    var playing = status.is_playing;
+    var playing = shownGame().playing;
     var name = playing ? live.name : el("idle_status").value;
     var line = function (id) {
       var text = playing ? expand(el(id).value) : "";
       return text.length >= 2 ? text : "";
     };
     return {
-      visible: name !== "",
+      visible: name !== "" && !status.choice.paused,
       name: name,
       details: line("details_text"),
       state: line("state_text"),
@@ -415,7 +463,9 @@
     el("card-empty").hidden = card.visible;
     el("card-empty").textContent = status.link === "needs_token"
       ? "Add your Discord token and the card appears here"
+      : status.choice.paused ? "Sharing is paused"
       : "Nothing is shown while no game is running";
+    showChoice();
     if (card.visible) {
       setText("card-name", card.name);
       setText("card-details", card.details);
@@ -428,6 +478,153 @@
     el("fact-cover").textContent = status.card.cover_url ? "Found" : "None";
     el("fact-firmware").textContent = status.psversion;
     showTimer();
+  }
+
+  function showChoice() {
+    var choice = status.choice;
+    var running = status.game_name || status.title_id;
+    var note = "";
+    if (choice.paused) { note = "Sharing is paused, so your profile shows nothing"; }
+    else if (choice.picked_name) {
+      note = "Showing a game you picked" + (status.is_playing ? " while " + running + " is running" : "");
+    } else if (choice.running_is_hidden) { note = running + " is hidden from your profile"; }
+    el("choice-note").textContent = note;
+    el("unpick").hidden = !choice.picked_name;
+    el("pause").textContent = choice.paused ? "Resume sharing" : "Pause sharing";
+    el("pause").className = choice.paused ? "quiet go" : "quiet";
+  }
+
+  /* Pausing, picking and hiding take effect at once; they are not part of the form. */
+  function changeCard(change) {
+    el("played").dataset.drawn = ""; /* redraw the list, its buttons were pressed */
+    return fetch("/api/card", { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify(change) })
+      .then(function (response) {
+        return response.json().then(function (body) {
+          if (!response.ok) { throw new Error(body.error || "The change was not saved"); }
+        });
+      })
+      .then(function () { refresh(); refreshPlayed(); });
+  }
+
+  function thumb(game) {
+    var box = document.createElement("div");
+    var letter = function () { box.textContent = game.name.charAt(0); };
+    box.className = "thumb";
+    if (!game.title_id) { letter(); return box; }
+    var image = new Image();
+    image.alt = "";
+    image.loading = "lazy";
+    image.onerror = letter;
+    image.src = "https://store.playstation.com/store/api/chihiro/00_09_000/titlecontainer/US/en/999/" +
+                game.title_id + "_00/image?w=96&h=96";
+    box.appendChild(image);
+    return box;
+  }
+
+  function quietButton(label, onClick) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet";
+    button.textContent = label;
+    button.addEventListener("click", function () { button.disabled = true; onClick(); });
+    return button;
+  }
+
+  function gameRow(game, meta, buttons) {
+    var row = document.createElement("li");
+    var text = document.createElement("div");
+    var name = document.createElement("div");
+    var detail = document.createElement("div");
+    text.className = "game-text";
+    name.className = "game-name";
+    detail.className = "game-meta";
+    name.textContent = game.name;
+    detail.textContent = meta;
+    text.appendChild(name);
+    text.appendChild(detail);
+    row.appendChild(thumb(game));
+    row.appendChild(text);
+    buttons.forEach(function (button) { row.appendChild(button); });
+    return row;
+  }
+
+  function pick(game) {
+    el("game-search").value = "";
+    showSearch([], "");
+    changeCard({ picked_name: game.name, picked_title_id: game.title_id }).catch(function (problem) {
+      showSearch([], problem.message, "bad");
+    });
+  }
+
+  function showSearch(rows, note, tone) {
+    var list = el("search-results");
+    list.textContent = "";
+    rows.forEach(function (row) { list.appendChild(row); });
+    list.hidden = !rows.length;
+    el("search-note").textContent = note;
+    el("search-note").hidden = !note;
+    el("search-note").dataset.tone = tone || "";
+  }
+
+  /* Whatever was typed can always be shown as it is, found in the store or not. */
+  function typedRow(text) {
+    var game = { name: text, title_id: "" };
+    return gameRow(game, "As typed, without a cover", [quietButton("Show", function () { pick(game); })]);
+  }
+
+  function search() {
+    var text = el("game-search").value.trim();
+    var asked = ++searchCount;
+    if (text.length < 2) { showSearch([], ""); return; }
+    showSearch([typedRow(text)], "Searching the PlayStation Store");
+
+    fetch("/api/games/search?q=" + encodeURIComponent(text))
+      .then(function (response) { return response.json().then(function (body) { return [response.ok, body]; }); })
+      .then(function (result) {
+        if (asked !== searchCount) { return; }
+        if (!result[0]) { showSearch([typedRow(text)], result[1].error || "The search failed", "bad"); return; }
+        var rows = result[1].games.map(function (game) {
+          return gameRow(game, game.title_id, [quietButton("Show", function () { pick(game); })]);
+        });
+        showSearch([typedRow(text)].concat(rows), rows.length ? "" : "No PlayStation game has that name");
+      })
+      .catch(function () {
+        if (asked === searchCount) { showSearch([typedRow(text)], "Cannot reach the console", "bad"); }
+      });
+  }
+
+  function playedFor(seconds) {
+    var hours = Math.floor(seconds / 3600);
+    var minutes = Math.floor(seconds % 3600 / 60);
+    if (seconds < 60) { return "under a minute"; }
+    return (hours ? hours + " h " : "") + minutes + " min";
+  }
+
+  function playedRow(game) {
+    var day = new Date(game.last_played_s * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    var meta = (game.hidden ? "Hidden, " : "") + playedFor(game.seconds_played) + ", last on " + day;
+    var hide = function () {
+      changeCard({ hidden_title_id: game.title_id, hidden: !game.hidden }).catch(refreshPlayed);
+    };
+    var row = gameRow(game, meta, [
+      quietButton("Show", function () { pick(game); }),
+      quietButton(game.hidden ? "Unhide" : "Hide", hide)
+    ]);
+    if (game.hidden) { row.className = "unshown"; }
+    return row;
+  }
+
+  function refreshPlayed() {
+    fetch("/api/games/played").then(function (response) { return response.json(); }).then(function (body) {
+      var list = el("played");
+      var drawn = JSON.stringify(body.games);
+      el("played-title").hidden = list.hidden = !body.games.length;
+      if (list.dataset.drawn === drawn) { return; }
+      list.dataset.drawn = drawn;
+      list.textContent = "";
+      body.games.forEach(function (game) { list.appendChild(playedRow(game)); });
+    }).catch(function () {});
   }
 
   function fillForm(settings) {
@@ -465,7 +662,7 @@
       /* A different version answering means the update finished: load its page. */
       if (loadedVersion && loadedVersion !== latest.version) { location.reload(); return; }
       loadedVersion = latest.version;
-      el("version").textContent = "v" + latest.version;
+      el("version").textContent = (/^\d/.test(latest.version) ? "v" : "") + latest.version;
       showUpdate(latest.update);
       if (!formIsFilled || !formIsDirty) { fillForm(latest.settings); }
       showCard();
@@ -481,7 +678,7 @@
     time.textContent = match ? match[1] : "";
     message.textContent = match ? match[3] : text;
     if (match && match[2] === "ERROR") { row.className = "error"; }
-    else if (match && /^(now playing|gateway: logged in)/.test(match[3])) { row.className = "event"; }
+    else if (match && /^(now playing|showing |gateway: logged in)/.test(match[3])) { row.className = "event"; }
     row.appendChild(time);
     row.appendChild(message);
     return row;
@@ -538,6 +735,20 @@
     fetch("/api/update/" + button.dataset.action, { method: "POST" }).then(refresh, refresh);
   });
 
+  el("pause").addEventListener("click", function () {
+    changeCard({ paused: !status.choice.paused }).catch(function () {});
+  });
+
+  el("unpick").addEventListener("click", function () {
+    changeCard({ picked_name: "", picked_title_id: "" }).catch(function () {});
+  });
+
+  /* Search once the typing pauses, so the console is not asked for every letter. */
+  el("game-search").addEventListener("input", function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(search, 400);
+  });
+
   form.addEventListener("input", function () {
     formIsDirty = true;
     el("save").disabled = false;
@@ -574,6 +785,8 @@
 
   refresh();
   refreshLog();
+  refreshPlayed();
+  setInterval(refreshPlayed, 15000);
   setInterval(refresh, 3000);
   setInterval(refreshLog, 5000);
   setInterval(showTimer, 1000);

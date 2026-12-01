@@ -26,7 +26,11 @@ void presence_text_expand(const char *template_text, const game_state *game,
       {"{game}", game->name},
       {"{title_id}", game->title_id},
       {"{platform}", "PlayStation 5"},
-      {"{edition}", title_id_is_ps5(game->title_id) ? "PS5" : "PS4"},
+      /* A game shown by name alone has no title ID to tell its edition. */
+      {"{edition}", game->title_id[0] == '\0' ||
+                            title_id_is_ps5(game->title_id)
+                        ? "PS5"
+                        : "PS4"},
       {"{psversion}", firmware},
   };
   size_t used = 0;

@@ -12,8 +12,10 @@
 #include "discord_gateway/gateway_session.h"
 #include "discord_gateway/reconnect_backoff.h"
 #include "journal/journal.h"
+#include "play_history/play_history.h"
 #include "runtime_state/live_settings.h"
 #include "runtime_state/status_board.h"
+#include "shown_game/shown_game.h"
 #include "toast/toast.h"
 
 #define GATEWAY_WAIT_MS 1000
@@ -28,7 +30,8 @@ typedef enum {
 typedef struct {
   config settings;
   unsigned settings_generation;
-  game_watch watch;
+  game_watch watch; /* what is running */
+  shown_game shown; /* what the card is about */
   presence_artwork artwork;
   rich_card_guard rich_card;
   reconnect_backoff backoff;
@@ -61,13 +64,32 @@ static void wait_until_settings_change(const presence_daemon *daemon) {
   }
 }
 
-static bool poll_game(presence_daemon *daemon) {
-  if (!game_watch_poll(&daemon->watch)) {
+/* Returns true if the card is now about a different game. */
+static bool choose_shown_game(presence_daemon *daemon) {
+  if (!shown_game_update(&daemon->shown, &daemon->settings,
+                         &daemon->watch.game, clock_unix_ms())) {
     return false;
   }
-  status_board_set_game(daemon->watch.game.is_playing,
-                        daemon->watch.game.title_id);
+  if (shown_game_is_picked(&daemon->settings)) {
+    journal_info("showing %s, picked in the control panel",
+                 daemon->shown.game.name);
+  } else if (daemon->watch.game.is_playing && !daemon->shown.game.is_playing) {
+    journal_info("%s is hidden, showing the Home Screen",
+                 daemon->watch.game.title_id);
+  }
   return true;
+}
+
+/* Returns true if the card is now about a different game. */
+static bool poll_game(presence_daemon *daemon) {
+  const game_state *running = &daemon->watch.game;
+
+  if (game_watch_poll(&daemon->watch)) {
+    status_board_set_game(running->is_playing, running->title_id,
+                          running->name);
+  }
+  play_history_note_running(running->title_id, running->name);
+  return choose_shown_game(daemon);
 }
 
 /* Composes the card for the current game and sends it. */
@@ -75,7 +97,7 @@ static int publish(presence_daemon *daemon, gateway_session *session) {
   presence shown;
   bool rich = rich_card_guard_allows(&daemon->rich_card);
 
-  presence_compose(&daemon->settings, &daemon->watch.game, &daemon->artwork,
+  presence_compose(&daemon->settings, &daemon->shown.game, &daemon->artwork,
                    daemon->firmware, rich, &shown);
   if (gateway_session_show(session, &shown) != 0) {
     return -1;
@@ -123,6 +145,7 @@ static session_end run_session(presence_daemon *daemon,
         return SESSION_TOKEN_CHANGED;
       }
       journal_info("settings changed, updating the card");
+      choose_shown_game(daemon);
       publish_due = true;
       artwork_due = true;
     }
@@ -154,7 +177,7 @@ static session_end run_session(presence_daemon *daemon,
     if (artwork_due && rich_card_guard_allows(&daemon->rich_card)) {
       artwork_due = false;
       publish_due = presence_artwork_resolve(
-          &daemon->artwork, &daemon->settings, &daemon->watch.game);
+          &daemon->artwork, &daemon->settings, &daemon->shown.game);
     }
   }
 }
@@ -168,7 +191,7 @@ static gateway_session *open_session(presence_daemon *daemon) {
   rich_card_guard_begin_session(&daemon->rich_card);
 
   /* Identify carries only the plain card; details follow after login. */
-  presence_compose(&daemon->settings, &daemon->watch.game, &daemon->artwork,
+  presence_compose(&daemon->settings, &daemon->shown.game, &daemon->artwork,
                    daemon->firmware, false, &plain_card);
   status_board_set_presence(&plain_card);
   return gateway_session_open(daemon->settings.discord_token, &plain_card);

@@ -64,6 +64,14 @@ static void apply_setting(config *settings, const char *key,
   } else if (strcmp(key, "web_port") == 0) {
     settings->web_port = clamp(atoi(value), CONFIG_MIN_WEB_PORT,
                                CONFIG_MAX_WEB_PORT, CONFIG_DEFAULT_WEB_PORT);
+  } else if (strcmp(key, "sharing_paused") == 0) {
+    settings->sharing_paused = atoi(value) != 0;
+  } else if (strcmp(key, "picked_game_name") == 0) {
+    COPY_TEXT(settings->picked_game_name, value);
+  } else if (strcmp(key, "picked_game_title_id") == 0) {
+    COPY_TEXT(settings->picked_game_title_id, value);
+  } else if (strcmp(key, "hidden_titles") == 0) {
+    COPY_TEXT(settings->hidden_titles, value);
   }
 }
 
@@ -123,12 +131,18 @@ int config_save(const config *settings) {
           "idle_status=%s\n"
           "details_text=%s\n"
           "state_text=%s\n"
-          "web_port=%d\n",
+          "web_port=%d\n"
+          "sharing_paused=%d\n"
+          "picked_game_name=%s\n"
+          "picked_game_title_id=%s\n"
+          "hidden_titles=%s\n",
           settings->discord_token, settings->application_id,
           settings->poll_interval_sec, settings->show_elapsed_time,
           settings->show_cover_art, settings->cover_art_public_dns,
           settings->idle_status, settings->details_text, settings->state_text,
-          settings->web_port);
+          settings->web_port, settings->sharing_paused,
+          settings->picked_game_name, settings->picked_game_title_id,
+          settings->hidden_titles);
 
   return fclose(file) == 0 ? 0 : -1;
 }

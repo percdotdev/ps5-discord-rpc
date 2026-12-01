@@ -41,7 +41,7 @@ void presence_compose(const config *settings, const game_state *game,
   memset(shown, 0, sizeof(*shown));
 
   const char *name = game->is_playing ? game->name : settings->idle_status;
-  shown->has_activity = name[0] != '\0';
+  shown->has_activity = name[0] != '\0' && !settings->sharing_paused;
   if (!shown->has_activity) {
     return;
   }

@@ -50,15 +50,17 @@ bool panel_request_read(int client, panel_request *request) {
     head[received] = '\0';
     head_end = strstr(head, HEADER_END);
   }
-  if (!head_end ||
-      sscanf(head, "%7s %127s", request->method, request->path) != 2) {
+  char target[sizeof(request->path) + sizeof(request->query)];
+  if (!head_end || sscanf(head, "%7s %383s", request->method, target) != 2) {
     return false;
   }
 
-  char *query = strchr(request->path, '?');
+  char *query = strchr(target, '?');
   if (query) {
-    *query = '\0';
+    *query++ = '\0';
   }
+  snprintf(request->path, sizeof(request->path), "%s", target);
+  snprintf(request->query, sizeof(request->query), "%s", query ? query : "");
 
   /* Whatever followed the headers is the start of the body. */
   const char *body_start = head_end + strlen(HEADER_END);

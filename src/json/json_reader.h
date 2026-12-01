@@ -21,6 +21,10 @@ bool json_object_get(json_slice object, const char *key, json_slice *value);
 /* Reports the first element of an array slice. */
 bool json_array_first(json_slice array, json_slice *element);
 
+/* Reports the element that follows `previous` in the same array. */
+bool json_array_next(json_slice array, json_slice previous,
+                     json_slice *element);
+
 bool json_read_integer(json_slice value, long long *number);
 
 bool json_read_boolean(json_slice value, bool *flag);

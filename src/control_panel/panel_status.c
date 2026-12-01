@@ -9,6 +9,7 @@
 #include "runtime_state/live_settings.h"
 #include "runtime_state/status_board.h"
 #include "self_update/update_board.h"
+#include "shown_game/hidden_titles.h"
 
 #define TOKEN_HINT_LENGTH 4
 
@@ -69,6 +70,20 @@ static void write_settings(json_writer *json, const config *settings) {
   json_write(json, "}");
 }
 
+/* What the owner chose to show in place of the plain running game. */
+static void write_choice(json_writer *json, const status_snapshot *status,
+                         const config *settings) {
+  json_write(json, ",\"choice\":{\"paused\":");
+  json_write_boolean(json, settings->sharing_paused);
+  write_text(json, "picked_name", settings->picked_game_name);
+  write_text(json, "picked_title_id", settings->picked_game_title_id);
+  write_flag(json, "running_is_hidden",
+             status->is_playing &&
+                 hidden_titles_contain(settings->hidden_titles,
+                                       status->title_id));
+  json_write(json, "}");
+}
+
 static void write_update(json_writer *json) {
   update_snapshot update;
   update_board_read(&update);
@@ -94,11 +109,13 @@ bool panel_status_write(char *text, size_t capacity) {
   write_text(&json, "link", link_state_name(status.link));
   write_flag(&json, "is_playing", status.is_playing);
   write_text(&json, "title_id", status.title_id);
+  write_text(&json, "game_name", status.game_name);
   write_text(&json, "psversion", status.firmware);
   write_number(&json, "now_ms", clock_unix_ms());
   write_number(&json, "running_since_ms", status.started_at_ms);
   write_card(&json, &status);
   write_settings(&json, &settings);
+  write_choice(&json, &status, &settings);
   write_update(&json);
   json_write(&json, "}");
 

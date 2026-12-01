@@ -46,9 +46,29 @@ way, and says so when the API is turned off in Payload Manager's settings.
 - **Live preview** of the card on your Discord profile, with a running timer.
 - **Connection status** and the most recent log lines.
 - **Settings**, applied the moment you save them, without a restart.
+- **Show another game**, **Pause sharing** and **Hide**, described below.
 
 The panel has no password. Anyone on your home network can open it and change
 the settings; the saved token is never sent back to the browser.
+
+## Choosing what your profile shows
+
+These take effect at once and survive a restart.
+
+- **Show another game.** Search the PlayStation Store by name and press
+  **Show**: your profile shows that game, with its cover and a timer that
+  starts when you pick it, whatever is really running. You can also show any
+  text exactly as typed, without a cover. **Show the real game** ends it.
+- **Played on this console.** The games the payload has seen running, with the
+  time played in each, most recent first. **Show** puts one on your profile.
+  The time only counts while the payload is running and connected.
+- **Hide.** A hidden game never appears: while it runs, your profile shows the
+  Home Screen text instead.
+- **Pause sharing.** Your profile shows nothing until you resume.
+
+The search asks the US PlayStation Store and lists PS4 and PS5 games. It goes
+through the console, so it follows the same DNS setting as cover art (see
+below). The play history is kept in `/data/ps5-discord-rpc/history.tsv`.
 
 ## What the card shows
 
@@ -103,10 +123,16 @@ idle_status=PS5 Home Screen
 details_text=Playing on {platform}
 state_text=
 web_port=9480
+sharing_paused=0
+picked_game_name=
+picked_game_title_id=
+hidden_titles=
 ```
 
 `idle_status` is shown when no game is running; leave it empty to show nothing.
-`web_port` is the only setting that is not in the panel.
+`web_port` is the only setting that is not in the panel. The last four lines
+hold the choices from "Choosing what your profile shows"; `hidden_titles` is a
+comma-separated list of title IDs.
 
 Events and errors are written to `/data/ps5-discord-rpc/rpc.log` (rotated to
 `rpc.log.1` at 256 KB).
@@ -166,6 +192,9 @@ does. Directories hold files only, and files include each other by full path
 | `game_detection/` | Which title ID is running right now. |
 | `game_metadata/` | Turning a title ID into a game name. |
 | `game_artwork/` | Finding a public cover image for a title. |
+| `game_search/` | Searching the PlayStation Store for games by name. |
+| `shown_game/` | Which game the card is about: the running one, a picked one, or none for a hidden game. |
+| `play_history/` | Which games were played here and for how long. |
 | `discord_gateway/` | The Gateway session: Hello, Identify, heartbeat, presence, backoff. |
 | `discord_api/` | Discord REST calls: image registration, application icon. |
 | `self_update/` | Checking for and installing newer versions through PS5 Payload Manager. |
@@ -183,7 +212,9 @@ does. Directories hold files only, and files include each other by full path
 | `clock/` | Monotonic time, wall-clock time and sleeping. |
 
 `daemon` and `control_panel` sit at the top and only meet through
-`runtime_state`. `self_update` runs on its own thread and talks only to
+`runtime_state` and `play_history`. `game_watch` reports what is running and
+`shown_game` turns that into what the card is about, so everything in
+`presence_card` works the same for a real game and a picked one. `self_update` runs on its own thread and talks only to
 Payload Manager; the panel reads its progress and passes on button presses.
 Below them, dependencies point one way:
 `presence_card` → `game_artwork` / `discord_api` → `http_client` → `tls`, and
