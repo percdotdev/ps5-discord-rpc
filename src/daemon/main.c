@@ -9,6 +9,7 @@
 #include "control_panel/panel_takeover.h"
 #include "daemon/presence_daemon.h"
 #include "journal/journal.h"
+#include "network_watch/network_watch.h"
 #include "play_history/play_history.h"
 #include "runtime_state/live_settings.h"
 #include "runtime_state/status_board.h"
@@ -83,6 +84,7 @@ int main(void) {
   live_settings_init(&settings);
   status_board_init(clock_unix_ms(), firmware);
   play_history_load();
+  network_watch_start();
 
   int panel = start_panel(settings.web_port);
   if (panel == PANEL_SERVER_PORT_BUSY) {

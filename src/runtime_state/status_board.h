@@ -15,6 +15,7 @@ typedef enum {
   LINK_CONNECTED,
   LINK_RECONNECTING,
   LINK_TOKEN_REJECTED,
+  LINK_OFFLINE, /* the console has no network; waiting for it */
 } link_state;
 
 typedef struct {

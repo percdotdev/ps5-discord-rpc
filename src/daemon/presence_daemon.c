@@ -12,6 +12,7 @@
 #include "discord_gateway/gateway_session.h"
 #include "discord_gateway/reconnect_backoff.h"
 #include "journal/journal.h"
+#include "network_watch/network_watch.h"
 #include "play_history/play_history.h"
 #include "runtime_state/live_settings.h"
 #include "runtime_state/status_board.h"
@@ -20,11 +21,13 @@
 
 #define GATEWAY_WAIT_MS 1000
 #define SETTINGS_CHECK_INTERVAL_MS 500
+#define NETWORK_SETTLE_MS 1000 /* let a waking network stack find its feet */
 
 typedef enum {
   SESSION_LOST,
   SESSION_REJECTED,
   SESSION_TOKEN_CHANGED,
+  SESSION_NETWORK_CHANGED, /* the connection belonged to the old network */
 } session_end;
 
 typedef struct {
@@ -36,6 +39,7 @@ typedef struct {
   rich_card_guard rich_card;
   reconnect_backoff backoff;
   bool has_announced_connection;
+  unsigned network_generation; /* the network the session was opened on */
   char firmware[FIRMWARE_VERSION_SIZE];
 } presence_daemon;
 
@@ -49,11 +53,23 @@ static bool settings_changed(const presence_daemon *daemon) {
   return live_settings_generation() != daemon->settings_generation;
 }
 
-/* Sleeps up to duration_ms; returns early if the settings change. */
-static void wait_for_settings(const presence_daemon *daemon,
-                              long long duration_ms) {
+static bool network_changed(const presence_daemon *daemon) {
+  return network_watch_generation() != daemon->network_generation;
+}
+
+/*
+ * Sleeps up to duration_ms before reconnecting. Returns early if the
+ * settings change, or if the network comes back or moves: there is no
+ * point waiting out the back-off once the console is online again.
+ */
+static void wait_to_reconnect(presence_daemon *daemon, long long duration_ms) {
   long long deadline = clock_monotonic_ms() + duration_ms;
   while (!settings_changed(daemon) && clock_monotonic_ms() < deadline) {
+    if (network_changed(daemon) && network_watch_is_up()) {
+      journal_info("the network is back, reconnecting to Discord now");
+      reconnect_backoff_reset(&daemon->backoff);
+      return;
+    }
     clock_sleep_ms(SETTINGS_CHECK_INTERVAL_MS);
   }
 }
@@ -136,6 +152,9 @@ static session_end run_session(presence_daemon *daemon,
     if (status != GATEWAY_ALIVE) {
       return status == GATEWAY_REJECTED ? SESSION_REJECTED : SESSION_LOST;
     }
+    if (network_changed(daemon)) {
+      return SESSION_NETWORK_CHANGED;
+    }
 
     if (settings_changed(daemon)) {
       char previous_token[sizeof(daemon->settings.discord_token)];
@@ -186,6 +205,7 @@ static gateway_session *open_session(presence_daemon *daemon) {
   presence plain_card;
 
   status_board_set_link(LINK_CONNECTING);
+  daemon->network_generation = network_watch_generation();
   poll_game(daemon);
   presence_artwork_retry_failed(&daemon->artwork);
   rich_card_guard_begin_session(&daemon->rich_card);
@@ -208,11 +228,33 @@ static void on_token_rejected(presence_daemon *daemon) {
 
 static void on_session_lost(presence_daemon *daemon) {
   rich_card_guard_note_disconnect(&daemon->rich_card);
-  status_board_set_link(LINK_RECONNECTING);
+  bool is_offline = !network_watch_is_up();
+  status_board_set_link(is_offline ? LINK_OFFLINE : LINK_RECONNECTING);
 
   int delay_sec = reconnect_backoff_next_delay_sec(&daemon->backoff);
-  journal_info("reconnecting to Discord in %d s", delay_sec);
-  wait_for_settings(daemon, delay_sec * 1000LL);
+  if (is_offline) {
+    journal_info("no network; reconnecting to Discord as soon as it is "
+                 "back (at most %d s)", delay_sec);
+  } else {
+    journal_info("reconnecting to Discord in %d s", delay_sec);
+  }
+  wait_to_reconnect(daemon, delay_sec * 1000LL);
+}
+
+/*
+ * Rest Mode or a new address: the old connection is dead even if it has
+ * not noticed yet, so a new one is opened straight away.
+ */
+static void on_network_changed(presence_daemon *daemon) {
+  rich_card_guard_note_disconnect(&daemon->rich_card);
+  reconnect_backoff_reset(&daemon->backoff);
+  if (!network_watch_is_up()) {
+    on_session_lost(daemon);
+    return;
+  }
+  status_board_set_link(LINK_RECONNECTING);
+  journal_info("the network changed, reconnecting to Discord");
+  clock_sleep_ms(NETWORK_SETTLE_MS);
 }
 
 void presence_daemon_run(void) {
@@ -238,6 +280,8 @@ void presence_daemon_run(void) {
       on_token_rejected(&daemon);
     } else if (end == SESSION_LOST) {
       on_session_lost(&daemon);
+    } else if (end == SESSION_NETWORK_CHANGED) {
+      on_network_changed(&daemon);
     }
   }
 }

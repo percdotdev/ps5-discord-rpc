@@ -53,6 +53,7 @@ const char *link_state_name(link_state link) {
     case LINK_CONNECTED: return "connected";
     case LINK_RECONNECTING: return "reconnecting";
     case LINK_TOKEN_REJECTED: return "token_rejected";
+    case LINK_OFFLINE: return "offline";
     default: return "starting";
   }
 }

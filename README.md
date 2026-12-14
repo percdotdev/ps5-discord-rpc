@@ -196,6 +196,7 @@ does. Directories hold files only, and files include each other by full path
 | `discord_gateway/` | The Gateway session: Hello, Identify, heartbeat, presence, backoff. |
 | `discord_api/` | Discord REST calls: image registration, application icon. |
 | `self_update/` | Checking for and installing newer versions through PS5 Payload Manager. |
+| `network_watch/` | Noticing Rest Mode and the network dropping, coming back or changing address, so the panel and the Discord link recover on their own. |
 | `console_info/` | Facts about the console itself, such as its firmware version. |
 | `runtime_state/` | Live settings and status shared by the daemon and the panel. |
 | `config/` | Reading and writing `config.ini`. |
@@ -214,6 +215,10 @@ does. Directories hold files only, and files include each other by full path
 `shown_game` turns that into what the card is about, so everything in
 `presence_card` works the same for a real game and a picked one. `self_update` runs on its own thread and talks only to
 Payload Manager; the panel reads its progress and passes on button presses.
+`network_watch` also runs on its own thread: when the console wakes from Rest
+Mode or its address appears, changes or disappears, the panel re-opens its
+port and the daemon drops its Discord connection and opens a new one at once,
+as PS5 Payload Manager does for its own server.
 Below them, dependencies point one way:
 `presence_card` → `game_artwork` / `discord_api` → `http_client` → `tls`, and
 `discord_gateway` → `websocket` → `tls`.

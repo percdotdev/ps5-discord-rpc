@@ -19,6 +19,7 @@ int main(void) {
   test_self_update();
   test_play_history();
   test_shown_game_choice();
+  test_network_watch();
 
   if (failed_checks > 0) {
     printf("%d check(s) failed\n", failed_checks);

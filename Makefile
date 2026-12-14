@@ -64,6 +64,7 @@ TEST_SOURCES := $(wildcard tests/*.c) \
                 src/play_history/play_history_file.c \
                 src/shown_game/hidden_titles.c \
                 src/shown_game/shown_game.c \
+                src/network_watch/network_change.c \
                 $(addprefix $(MBEDTLS_DIR)/library/, \
                     sha1.c base64.c platform_util.c constant_time.c)
 

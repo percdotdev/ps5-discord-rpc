@@ -34,3 +34,4 @@ void test_http_client(void);
 void test_self_update(void);
 void test_play_history(void);
 void test_shown_game_choice(void);
+void test_network_watch(void);
